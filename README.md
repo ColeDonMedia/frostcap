@@ -224,3 +224,7 @@ Frostcap is released under the [MIT License](LICENSE). Third-party components an
 licenses are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 The Frostcap name and logo are released under the same MIT license as the code (see [docs/LEGAL.md](docs/LEGAL.md#name-and-logo)).
+
+---
+
+<p align="center"><sub>Built by Cole at <a href="https://coledonmedia.com">Cole Don Media</a> with Claude Code</sub></p>
