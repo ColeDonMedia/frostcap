@@ -36,12 +36,7 @@ export function RecorderBar() {
           exit={{ opacity: 0, y: 30, scale: 0.9 }}
           transition={softSpring}
         >
-          <m.span
-            className="recbar__dot"
-            aria-hidden="true"
-            animate={paused ? { opacity: 0.35 } : { opacity: [1, 0.35, 1] }}
-            transition={paused ? { duration: 0.2 } : { duration: 1.4, repeat: Infinity }}
-          />
+          <span className={`recbar__dot${paused ? " recbar__dot--paused" : ""}`} aria-hidden="true" />
           <span className="recbar__time" role="timer" aria-live="off" aria-label={t("recbar.elapsed", { time: fmtClock(elapsed) })}>
             {fmtClock(elapsed)}
           </span>
