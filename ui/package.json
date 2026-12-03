@@ -13,7 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.5.0",
+    "@tauri-apps/api": "^2.13.0",
     "lucide-react": "^1.75.0",
     "motion": "^14.14.0",
     "react": "^19.1.0",
