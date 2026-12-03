@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent, type RefObject } from "react";
 import { Magnet, Minus, Plus, Scissors, ZoomIn, Trash2, Film, MousePointerClick, AudioLines, Maximize2, Shapes, Gauge, Check } from "lucide-react";
 import { useEditor } from "../../store/editor";
 import { demoPeaks, loadPeaks } from "../../lib/media";
@@ -46,10 +46,46 @@ type Drag =
   | { kind: "zoom-move" | "zoom-l" | "zoom-r"; id: string; x0: number; start: number; end: number }
   | { kind: "clip-l" | "clip-r"; id: string; x0: number; start: number; end: number };
 
-export function Timeline() {
-  const project = useEditor((s) => s.project)!;
+/**
+ * The playhead line and knob. It subscribes to the playhead itself so the (large) timeline body does not
+ * re-render on every playback frame.
+ */
+function PlayheadMarker({ pps, dur, scrollRef, onScrub }: { pps: number; dur: number; scrollRef: RefObject<HTMLDivElement | null>; onScrub: (e: RPointerEvent) => void }) {
   const playhead = useEditor((s) => s.playhead);
   const playing = useEditor((s) => s.playing);
+  const ed = useEditor.getState;
+  const x = (playhead / 1000) * pps;
+  // Follow the playhead while playing.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !playing) return;
+    if (x > el.scrollLeft + el.clientWidth - 60 || x < el.scrollLeft) el.scrollLeft = x - 60;
+  });
+  return (
+    <div className="playhead" style={{ left: x }}>
+      <div
+        className="playhead__knob"
+        onPointerDown={onScrub}
+        role="slider"
+        tabIndex={0}
+        aria-label={t("timeline.playhead")}
+        aria-valuemin={0}
+        aria-valuemax={dur}
+        aria-valuenow={Math.round(playhead)}
+        aria-valuetext={fmtTime(playhead, true)}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          e.stopPropagation();
+          ed().setPlayhead(playhead + (e.shiftKey ? 1000 : 100) * (e.key === "ArrowLeft" ? -1 : 1));
+        }}
+      />
+    </div>
+  );
+}
+
+export function Timeline() {
+  const project = useEditor((s) => s.project)!;
   const selection = useEditor((s) => s.selection);
   const snap = useEditor((s) => s.snap);
   const pps = useEditor((s) => s.pxPerSec);
@@ -86,14 +122,6 @@ export function Timeline() {
     if (el) ed().setPxPerSec(Math.max(8, (el.clientWidth - 40) / (dur / 1000)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.wire]);
-
-  // Follow the playhead while playing.
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el || !playing) return;
-    const x = msToPx(playhead);
-    if (x > el.scrollLeft + el.clientWidth - 60 || x < el.scrollLeft) el.scrollLeft = x - 60;
-  });
 
   // Ctrl+wheel zooms the timeline (non-passive listener so we can preventDefault).
   useEffect(() => {
@@ -297,6 +325,19 @@ export function Timeline() {
   }, [wavePeaks, width, pps]);
 
   const selectedZoom = selection?.kind === "zoom";
+  // Key markers can number in the thousands; rebuild them only when the keys or zoom change, not on every playhead tick.
+  const keyMarkers = useMemo(
+    () =>
+      pps > 25
+        ? project.keys.map((k, i) => (
+            <span key={`k${i}`} className="marker marker--key" style={{ left: (k.t / 1000) * pps }}>
+              {k.modifiers.ctrl ? "⌃" : ""}
+              {k.label.length > 3 ? k.label.slice(0, 3) : k.label}
+            </span>
+          ))
+        : null,
+    [project.keys, pps],
+  );
   const downClicks = useMemo(() => project.clicks.filter((c) => c.state === "down"), [project.clicks]);
 
   return (
@@ -571,13 +612,7 @@ export function Timeline() {
               {downClicks.map((c, i) => (
                 <span key={i} className={`marker${c.button === "right" ? " marker--right" : ""}`} style={{ left: msToPx(c.t) }} />
               ))}
-              {pps > 25 &&
-                project.keys.map((k, i) => (
-                  <span key={`k${i}`} className="marker marker--key" style={{ left: msToPx(k.t) }}>
-                    {k.modifiers.ctrl ? "⌃" : ""}
-                    {k.label.length > 3 ? k.label.slice(0, 3) : k.label}
-                  </span>
-                ))}
+              {keyMarkers}
             </div>
 
             {/* Audio (placeholder waveform) */}
@@ -593,25 +628,7 @@ export function Timeline() {
             </div>
 
             {snapLine !== null && <div className="snapline" style={{ left: msToPx(snapLine) }} />}
-            <div className="playhead" style={{ left: msToPx(playhead) }}>
-              <div
-                className="playhead__knob"
-                onPointerDown={(e) => startDrag(e, { kind: "scrub" })}
-                role="slider"
-                tabIndex={0}
-                aria-label={t("timeline.playhead")}
-                aria-valuemin={0}
-                aria-valuemax={dur}
-                aria-valuenow={Math.round(playhead)}
-                aria-valuetext={fmtTime(playhead, true)}
-                onKeyDown={(e) => {
-                  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                  ed().setPlayhead(playhead + (e.shiftKey ? 1000 : 100) * (e.key === "ArrowLeft" ? -1 : 1));
-                }}
-              />
-            </div>
+            <PlayheadMarker pps={pps} dur={dur} scrollRef={scrollRef} onScrub={(e) => startDrag(e, { kind: "scrub" })} />
           </div>
         </div>
       </div>

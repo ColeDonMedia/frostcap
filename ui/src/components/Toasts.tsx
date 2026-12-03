@@ -43,7 +43,7 @@ export function Toasts() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12, scale: 0.95 }}
             transition={softSpring}
-            onMouseOver={() => pause(t.id, true)}
+            onMouseEnter={() => pause(t.id, true)}
             onMouseLeave={() => pause(t.id, false)}
             onFocus={() => pause(t.id, true)}
             onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && pause(t.id, false)}

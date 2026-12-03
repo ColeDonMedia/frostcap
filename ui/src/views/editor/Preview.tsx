@@ -93,10 +93,16 @@ export function Preview({ aspect, engine }: { aspect: AspectPreset; engine: Medi
     c.height = Math.round(size.h * dpr);
     const ctx = c.getContext("2d", { alpha: false })!;
     let raf = 0;
+    let lastDraw = 0;
     const draw = () => {
       raf = 0;
-      const { project, playhead, selection } = useEditor.getState();
+      const { project, playhead, selection, playing } = useEditor.getState();
       if (!project) return;
+      // While playing, never redraw faster than the recording's frame rate (the display may refresh at 120+ Hz).
+      const now = performance.now();
+      const fps = project.media.fps;
+      if (playing && fps > 0 && now - lastDraw < 900 / fps) return;
+      lastDraw = now;
       renderFrame(ctx, c.width, c.height, project, playhead, {
         showFocus: selection?.kind === "zoom",
         frame: engine?.frame() ?? null,

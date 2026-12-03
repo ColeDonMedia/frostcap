@@ -26,8 +26,11 @@ function path(ctx: CanvasRenderingContext2D, kind: "rect" | "ellipse", x: number
 let scratch: HTMLCanvasElement | null = null;
 const scratchCanvas = (w: number, h: number) => {
   scratch ??= document.createElement("canvas");
-  scratch.width = Math.max(1, Math.round(w));
-  scratch.height = Math.max(1, Math.round(h));
+  const cw = Math.max(1, Math.round(w));
+  const ch = Math.max(1, Math.round(h));
+  // Assigning width/height reallocates the backing store even when unchanged; only do it on a real resize.
+  if (scratch.width !== cw) scratch.width = cw;
+  if (scratch.height !== ch) scratch.height = ch;
   return scratch;
 };
 
@@ -109,8 +112,22 @@ export function drawAnnotations(ctx: CanvasRenderingContext2D, list: Annotation[
         ctx.beginPath();
         ctx.rect(x, y, w, h);
         ctx.clip();
-        ctx.filter = `blur(${Math.max(0.5, a.strength * 30 * px)}px)`;
-        ctx.drawImage(src, c.x, c.y, c.w, c.h);
+        const radius = Math.max(0.5, a.strength * 30 * px);
+        ctx.filter = `blur(${radius}px)`;
+        {
+          // Blur only the annotated box (plus a margin so its edges blur correctly), not the whole content rect.
+          const pad = radius * 3;
+          const rx = Math.max(c.x, x - pad);
+          const ry = Math.max(c.y, y - pad);
+          const rw = Math.min(c.x + c.w, x + w + pad) - rx;
+          const rh = Math.min(c.y + c.h, y + h + pad) - ry;
+          if (rw > 0 && rh > 0) {
+            const { w: sw, h: sh } = size(src);
+            const kx = sw / c.w;
+            const ky = sh / c.h;
+            ctx.drawImage(src, (rx - c.x) * kx, (ry - c.y) * ky, rw * kx, rh * ky, rx, ry, rw, rh);
+          }
+        }
         break;
       case "pixelate": {
         const block = Math.max(2, a.strength * 40 * px);
