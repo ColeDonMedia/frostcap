@@ -641,7 +641,45 @@ impl Sampler {
     }
 }
 
-fn poll(keys: bool, origin: (i32, i32), scale: f64) -> Snapshot {
+/// The foreground window's rectangle changes rarely, but looking it up costs a few system calls per tick. The cache
+/// re-queries when the foreground window changes and otherwise once every `every` ticks (about 100 ms), which is
+/// all the focus tracker needs (it already ignores moves closer than 100 ms).
+struct FgRectCache {
+    every: u32,
+    since: u32,
+    last: Option<(usize, Rect)>,
+}
+
+impl FgRectCache {
+    fn new(every: u32) -> Self {
+        Self {
+            every: every.max(1),
+            since: 0,
+            last: None,
+        }
+    }
+
+    fn get(
+        &mut self,
+        hwnd: usize,
+        query: &mut impl FnMut(usize) -> Option<Rect>,
+    ) -> Option<(usize, Rect)> {
+        if self.last.is_some_and(|(h, _)| h == hwnd) && self.since < self.every {
+            self.since += 1;
+            return self.last;
+        }
+        self.since = 1;
+        self.last = query(hwnd).map(|r| (hwnd, r));
+        self.last
+    }
+}
+
+fn poll(
+    keys: bool,
+    origin: (i32, i32),
+    scale: f64,
+    fg_cache: &mut FgRectCache,
+) -> Snapshot {
     let ts = clock::now_hns();
     let mut pt = POINT::default();
     // SAFETY: valid out param.
@@ -660,7 +698,9 @@ fn poll(keys: bool, origin: (i32, i32), scale: f64) -> Snapshot {
     // SAFETY: plain query.
     let fg = unsafe { GetForegroundWindow() };
     let foreground = (!fg.is_invalid())
-        .then(|| window_rect(fg).map(|r| (fg.0 as usize, r)))
+        .then(|| {
+            fg_cache.get(fg.0 as usize, &mut |h| window_rect(HWND(h as *mut _)))
+        })
         .flatten();
     Snapshot {
         ts,
@@ -684,10 +724,11 @@ fn run(origin: SourceOrigin, opts: InputOptions, stop: &AtomicBool) -> RawInput 
     let mut sidecar = opts.sidecar.as_deref().and_then(SidecarWriter::open);
     let keys = opts.keys != KeyCapture::Off;
     let mut last_origin = origin.origin().unwrap_or((0, 0));
+    let mut fg_cache = FgRectCache::new((opts.hz / 10).max(1));
     let mut sampler = Sampler::new(
         opts.keys,
         opts.titles,
-        &poll(keys, last_origin, opts.scale).keys,
+        &poll(keys, last_origin, opts.scale, &mut fg_cache).keys,
     );
     let title_of = |h: usize| window_title(HWND(h as *mut _));
 
@@ -697,7 +738,7 @@ fn run(origin: SourceOrigin, opts: InputOptions, stop: &AtomicBool) -> RawInput 
             last_origin = o;
         }
         let paused = opts.timeline.as_ref().is_some_and(|t| t.is_paused());
-        let snap = poll(keys, last_origin, opts.scale);
+        let snap = poll(keys, last_origin, opts.scale, &mut fg_cache);
         sampler.tick(&snap, paused, title_of, &mut out);
 
         if !paused
@@ -779,6 +820,35 @@ mod tests {
         assert_eq!(vk_label(0x0D), "Enter");
         assert_eq!(vk_label(0x70), "F1");
         assert_eq!(vk_label(0x87), "F24");
+    }
+
+    #[test]
+    fn fg_rect_cache_queries_on_window_change_and_then_once_per_interval() {
+        let calls = std::cell::Cell::new(0u32);
+        let mut cache = FgRectCache::new(12);
+        let r = Rect {
+            x: 1,
+            y: 2,
+            width: 3,
+            height: 4,
+        };
+        let mut q = |_: usize| {
+            calls.set(calls.get() + 1);
+            Some(r)
+        };
+        // Same window for 30 ticks: queried on tick 0, 12 and 24 only.
+        for _ in 0..30 {
+            assert_eq!(cache.get(7, &mut q), Some((7, r)));
+        }
+        assert_eq!(calls.get(), 3);
+        // A different window is queried immediately.
+        assert_eq!(cache.get(8, &mut q), Some((8, r)));
+        assert_eq!(calls.get(), 4);
+        // A failed query is not cached as success.
+        let mut fail = |_: usize| None;
+        for _ in 0..12 {
+            assert_eq!(cache.get(9, &mut fail), None);
+        }
     }
 
     fn snap(ts: i64) -> Snapshot {
