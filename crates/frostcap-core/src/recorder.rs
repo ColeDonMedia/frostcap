@@ -564,8 +564,9 @@ impl RecordingSession {
         write_session_sidecar(&self.project_dir, &self.timeline);
     }
 
-    /// Poll for live problems (call ~every 100-500 ms). Also refreshes the
-    /// recovery sidecar. A returned `error` means the caller must stop.
+    /// Poll for live problems (call ~every 100-500 ms). The recovery sidecar is
+    /// refreshed by the background [`Heartbeat`], not here. A returned `error`
+    /// means the caller must stop.
     pub fn health(&mut self) -> HealthReport {
         let mut error = None;
         if let Some(s) = &self.screen {

@@ -349,6 +349,17 @@ fn frames_at(pos_hns: i64, rate: u32) -> u64 {
     (i128::from(pos_hns.max(0)) * i128::from(rate) / i128::from(HNS_PER_SEC)) as u64
 }
 
+/// How long the capture loop sleeps between drains: an eighth of the device buffer
+/// (so a wakeup can be late several times over without overrunning it), clamped to
+/// 10..=40 ms. Falls back to 10 ms when the buffer size or rate is unknown.
+fn poll_interval(buffer_frames: u32, rate: u32) -> Duration {
+    if buffer_frames == 0 || rate == 0 {
+        return Duration::from_millis(10);
+    }
+    let ms = u64::from(buffer_frames) * 1000 / u64::from(rate) / 8;
+    Duration::from_millis(ms.clamp(10, 40))
+}
+
 fn run(
     endpoint: AudioEndpoint,
     path: &Path,
@@ -372,6 +383,8 @@ fn run(
     let block = usize::from(fmt.block_align);
     let rate = fmt.sample_rate;
     let slack = u64::from(rate) / 50; // 20 ms jitter tolerance
+    // SAFETY: COM call on the client owned by this thread; failure means "unknown".
+    let poll = poll_interval(unsafe { client.GetBufferSize() }.unwrap_or(0), rate);
     let mut start_pos: Option<i64> = None;
     let mut frames: u64 = 0;
     let mut padded: u64 = 0;
@@ -382,7 +395,7 @@ fn run(
 
     let result: Result<()> = (|| {
         while !stop.load(Ordering::Acquire) {
-            thread::sleep(Duration::from_millis(10));
+            thread::sleep(poll);
             loop {
                 // SAFETY: COM calls on interfaces owned by this thread.
                 let packet = unsafe { capture.GetNextPacketSize() }?;
@@ -519,7 +532,7 @@ fn open(endpoint: AudioEndpoint, path: &Path) -> Result<Opened> {
             AudioEndpoint::Microphone => 0,
             AudioEndpoint::SystemLoopback => AUDCLNT_STREAMFLAGS_LOOPBACK,
         };
-        // 200 ms buffer; we drain every ~10 ms.
+        // 200 ms buffer; we drain every `poll_interval` (~25 ms).
         let init = client.Initialize(
             AUDCLNT_SHAREMODE_SHARED,
             stream_flags,
@@ -540,6 +553,19 @@ fn open(endpoint: AudioEndpoint, path: &Path) -> Result<Opened> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn poll_interval_is_an_eighth_of_the_buffer_within_bounds() {
+        // 200 ms buffer at 48 kHz: 25 ms, an eighth of the buffer.
+        assert_eq!(poll_interval(9_600, 48_000), Duration::from_millis(25));
+        // Tiny buffers never poll faster than the old 10 ms.
+        assert_eq!(poll_interval(480, 48_000), Duration::from_millis(10));
+        // Huge buffers are capped so stop and timeline padding stay responsive.
+        assert_eq!(poll_interval(96_000, 48_000), Duration::from_millis(40));
+        // Degenerate input falls back to the old cadence.
+        assert_eq!(poll_interval(0, 48_000), Duration::from_millis(10));
+        assert_eq!(poll_interval(9_600, 0), Duration::from_millis(10));
+    }
 
     #[test]
     fn padding_aligns_the_file_to_the_timeline() {

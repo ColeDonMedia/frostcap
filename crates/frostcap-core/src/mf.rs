@@ -15,8 +15,9 @@ use std::path::Path;
 
 use windows::Win32::Graphics::Direct3D11::{ID3D11Device, ID3D11Texture2D};
 use windows::Win32::Media::MediaFoundation::{
-    IMF2DBuffer, IMFAttributes, IMFDXGIDeviceManager, IMFMediaType, IMFSample, IMFSinkWriter,
-    MF_MT_AVG_BITRATE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE,
+    CODECAPI_AVEncMPVDefaultBPictureCount, CODECAPI_AVLowLatencyMode, ICodecAPI, IMF2DBuffer,
+    IMFAttributes, IMFDXGIDeviceManager, IMFMediaType, IMFSample, IMFSinkWriter, MF_MT_AVG_BITRATE,
+    MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE,
     MF_MT_MPEG2_PROFILE, MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE,
     MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, MF_SINK_WRITER_D3D_MANAGER,
     MF_TRANSCODE_CONTAINERTYPE, MFCreateAttributes, MFCreateDXGIDeviceManager,
@@ -25,6 +26,7 @@ use windows::Win32::Media::MediaFoundation::{
     MFVideoFormat_ARGB32, MFVideoFormat_H264, MFVideoFormat_NV12, MFVideoInterlace_Progressive,
     eAVEncH264VProfile_High,
 };
+use windows::Win32::System::Variant::VARIANT;
 use windows::core::{GUID, HSTRING, Interface};
 
 use crate::error::{Error, Result};
@@ -92,6 +94,7 @@ pub struct H264Writer {
     writer: IMFSinkWriter,
     stream: u32,
     cfg: WriterConfig,
+    codec_applied: u32,
     _manager: Option<IMFDXGIDeviceManager>,
     finished: bool,
     samples: u64,
@@ -103,6 +106,42 @@ pub struct H264Writer {
 
 // SAFETY: the sink writer is free-threaded (MTA); all access goes through &mut self.
 unsafe impl Send for H264Writer {}
+
+/// Encoder tuning set through `ICodecAPI`: low-latency mode (no frame reordering
+/// queue) and no B-frames, which cuts encoder work and delay for screen content.
+fn codec_options() -> Vec<(GUID, u32)> {
+    vec![
+        (CODECAPI_AVLowLatencyMode, 1),
+        (CODECAPI_AVEncMPVDefaultBPictureCount, 0),
+    ]
+}
+
+/// Apply [`codec_options`] to the stream's encoder, ignoring every failure (an
+/// encoder that lacks the interface or a property keeps its defaults). Returns how
+/// many options were accepted.
+fn apply_codec_options(writer: &IMFSinkWriter, stream: u32) -> u32 {
+    let mut api: Option<ICodecAPI> = None;
+    // SAFETY: asks the sink writer for the encoder's ICodecAPI; out pointer is valid.
+    let got = unsafe {
+        writer.GetServiceForStream(
+            stream,
+            &windows::core::GUID::zeroed(),
+            &ICodecAPI::IID,
+            &mut api as *mut Option<ICodecAPI> as *mut *mut core::ffi::c_void,
+        )
+    };
+    let (Ok(()), Some(api)) = (got, api) else {
+        return 0;
+    };
+    let mut ok = 0;
+    for (key, value) in codec_options() {
+        // SAFETY: plain property set on an interface we own.
+        if unsafe { api.SetValue(&key, &VARIANT::from(value)) }.is_ok() {
+            ok += 1;
+        }
+    }
+    ok
+}
 
 fn pack(hi: u32, lo: u32) -> u64 {
     (u64::from(hi) << 32) | u64::from(lo)
@@ -164,11 +203,13 @@ impl H264Writer {
             let stream = writer.AddStream(&out)?;
             let inp = video_type(&in_subtype, &cfg)?;
             writer.SetInputMediaType(stream, &inp, None)?;
+            let codec_applied = apply_codec_options(&writer, stream);
             writer.BeginWriting()?;
             Ok(Self {
                 writer,
                 stream,
                 cfg,
+                codec_applied,
                 _manager: manager,
                 finished: false,
                 samples: 0,
@@ -182,6 +223,11 @@ impl H264Writer {
     /// Encoder configuration.
     pub fn config(&self) -> WriterConfig {
         self.cfg
+    }
+
+    /// Number of `ICodecAPI` tuning options the encoder accepted (0 when unsupported).
+    pub fn codec_options_applied(&self) -> u32 {
+        self.codec_applied
     }
 
     /// Samples written so far.
@@ -285,6 +331,17 @@ mod tests {
         }
     }
 
+    #[test]
+    fn codec_options_ask_for_low_latency_and_no_b_frames() {
+        use windows::Win32::Media::MediaFoundation::{
+            CODECAPI_AVEncMPVDefaultBPictureCount, CODECAPI_AVLowLatencyMode,
+        };
+        let opts = codec_options();
+        assert!(opts.contains(&(CODECAPI_AVLowLatencyMode, 1)));
+        assert!(opts.contains(&(CODECAPI_AVEncMPVDefaultBPictureCount, 0)));
+        assert_eq!(opts.len(), 2);
+    }
+
     /// Variable frame rate (WGC only delivers frames on change): each sample must
     /// last until the next one, so a static screen still has the right duration.
     #[test]
@@ -295,6 +352,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let cfg = WriterConfig::with_auto_bitrate(320, 240, 30);
         let mut w = H264Writer::create(&path, cfg, WriterInput::Nv12).unwrap();
+        eprintln!("codec options applied: {}", w.codec_options_applied());
         for (i, t) in [0i64, 10_000_000, 20_000_000].iter().enumerate() {
             w.write_sample(
                 &nv12_sample(320, 240, 40 * i as u8 + 20),
