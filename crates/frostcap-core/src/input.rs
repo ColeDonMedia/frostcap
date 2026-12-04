@@ -674,12 +674,7 @@ impl FgRectCache {
     }
 }
 
-fn poll(
-    keys: bool,
-    origin: (i32, i32),
-    scale: f64,
-    fg_cache: &mut FgRectCache,
-) -> Snapshot {
+fn poll(keys: bool, origin: (i32, i32), scale: f64, fg_cache: &mut FgRectCache) -> Snapshot {
     let ts = clock::now_hns();
     let mut pt = POINT::default();
     // SAFETY: valid out param.
@@ -698,9 +693,7 @@ fn poll(
     // SAFETY: plain query.
     let fg = unsafe { GetForegroundWindow() };
     let foreground = (!fg.is_invalid())
-        .then(|| {
-            fg_cache.get(fg.0 as usize, &mut |h| window_rect(HWND(h as *mut _)))
-        })
+        .then(|| fg_cache.get(fg.0 as usize, &mut |h| window_rect(HWND(h as *mut _))))
         .flatten();
     Snapshot {
         ts,
