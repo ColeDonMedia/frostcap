@@ -2,7 +2,7 @@
   <img src="assets/brand/logo.png" alt="Frostcap logo" width="128" height="128">
 </p>
 
-<h1 align="center">Frostcap</h1>
+<h1 align="center">Frostcap: Screen Recorder and Editor</h1>
 
 <p align="center">
   A free, open-source screen recorder and editor for Windows.<br>
@@ -228,3 +228,7 @@ The Frostcap name and logo are released under the same MIT license as the code (
 ---
 
 <p align="center"><sub>Built by Cole at <a href="https://coledonmedia.com">Cole Don Media</a> with Claude Code</sub></p>
+
+## Name and logo
+
+The code is MIT licensed. The name "Frostcap" and the logo are the project's own: if you fork it and publish your own build, please give it a different name so users can tell the two apart.
