@@ -133,36 +133,125 @@ impl Stream {
     }
 
     /// Copy the current frame into a tight NV12 buffer (rows of `pitch` bytes).
-    fn copy_tight(&self) -> Result<Option<Nv12>> {
+    /// `spare` is a finished frame handed back for reuse (no allocation then).
+    fn copy_tight(&self, spare: Option<Nv12>) -> Result<Option<Nv12>> {
         let Some(f) = &self.cur else { return Ok(None) };
         let (w, h) = (self.reader.width as usize, self.reader.height as usize);
-        self.reader
-            .with_planes(f, |pl| pack_nv12(pl.plane0, pl.plane1, pl.pitch, w, h))?
-            .map(Some)
-            .ok_or_else(|| {
-                RenderError::Media("decoded NV12 planes are shorter than the frame".into())
-            })
+        let packed = self.reader.with_planes(f, |pl| {
+            if let Some(mut buf) = spare {
+                pack_nv12_into(pl.plane0, pl.plane1, pl.pitch, w, h, &mut buf).then_some(buf)
+            } else {
+                pack_nv12(pl.plane0, pl.plane1, pl.pitch, w, h)
+            }
+        })?;
+        packed.map(Some).ok_or_else(|| {
+            RenderError::Media("decoded NV12 planes are shorter than the frame".into())
+        })
     }
 }
 
 /// Copy NV12 planes (rows `src_pitch` apart) into a tight frame whose rows are
 /// `ceil(w/2)*2` bytes. `None` if any row would fall outside the planes.
 fn pack_nv12(y_src: &[u8], uv_src: &[u8], src_pitch: usize, w: usize, h: usize) -> Option<Nv12> {
+    let mut n = Nv12::default();
+    pack_nv12_into(y_src, uv_src, src_pitch, w, h, &mut n).then_some(n)
+}
+
+/// [`pack_nv12`] into an existing frame, reusing its allocations. The result is
+/// byte-identical to a fresh pack (the odd-width padding column is re-zeroed).
+/// On `false` the contents of `dst` are unspecified.
+fn pack_nv12_into(
+    y_src: &[u8],
+    uv_src: &[u8],
+    src_pitch: usize,
+    w: usize,
+    h: usize,
+    dst: &mut Nv12,
+) -> bool {
     let pitch = w.div_ceil(2) * 2;
     if src_pitch < w || w == 0 || h == 0 {
-        return None;
+        return false;
     }
-    let mut y = vec![0u8; pitch * h];
+    let uv_rows = h.div_ceil(2);
+    // Every byte that is not overwritten below is padding and must read 0.
+    if dst.y.len() != pitch * h {
+        dst.y.clear();
+        dst.y.resize(pitch * h, 0);
+    }
+    if dst.uv.len() != pitch * uv_rows {
+        dst.uv.clear();
+        dst.uv.resize(pitch * uv_rows, 0);
+    }
+    dst.pitch = pitch;
     for r in 0..h {
-        let s = y_src.get(r * src_pitch..r * src_pitch + w)?;
-        y[r * pitch..r * pitch + w].copy_from_slice(s);
+        let Some(s) = y_src.get(r * src_pitch..r * src_pitch + w) else {
+            return false;
+        };
+        let row = &mut dst.y[r * pitch..(r + 1) * pitch];
+        row[..w].copy_from_slice(s);
+        row[w..].fill(0);
     }
-    let mut uv = vec![0u8; pitch * h.div_ceil(2)];
-    for r in 0..h.div_ceil(2) {
-        let s = uv_src.get(r * src_pitch..r * src_pitch + pitch)?;
-        uv[r * pitch..(r + 1) * pitch].copy_from_slice(s);
+    for r in 0..uv_rows {
+        let Some(s) = uv_src.get(r * src_pitch..r * src_pitch + pitch) else {
+            return false;
+        };
+        dst.uv[r * pitch..(r + 1) * pitch].copy_from_slice(s);
     }
-    Some(Nv12 { y, uv, pitch })
+    true
+}
+
+/// Bring `items` (last frame's text annotations) up to date with this frame's
+/// scene in place: unchanged items cost no allocation and a changed text
+/// reuses its string's buffer. Returns whether the list changed.
+fn sync_text_items(
+    items: &mut Vec<crate::text::TextItem>,
+    s: &scene::Scene,
+    p: &RenderProject,
+    unit: f64,
+) -> bool {
+    let mut changed = false;
+    let mut n = 0;
+    for a in s
+        .annotations
+        .iter()
+        .filter(|a| a.kind == crate::model::AnnKind::Text)
+    {
+        let src = &p.annotations[a.index];
+        let color = [a.color[0] as f32, a.color[1] as f32, a.color[2] as f32];
+        let alpha = a.alpha as f32;
+        let font_px = (src.font * unit) as f32;
+        let rect = [
+            a.geom[0] as f32,
+            a.geom[1] as f32,
+            a.geom[2] as f32,
+            a.geom[3] as f32,
+        ];
+        if let Some(it) = items.get_mut(n) {
+            if it.text != src.text {
+                it.text.clone_from(&src.text);
+                changed = true;
+            }
+            if (it.color, it.alpha, it.font_px, it.rect) != (color, alpha, font_px, rect) {
+                (it.color, it.alpha, it.font_px, it.rect) = (color, alpha, font_px, rect);
+                changed = true;
+            }
+        } else {
+            items.push(crate::text::TextItem {
+                text: src.text.clone(),
+                color,
+                alpha,
+                font_px,
+                rect,
+            });
+            changed = true;
+        }
+        n += 1;
+    }
+    if items.len() > n {
+        items.truncate(n);
+        changed = true;
+    }
+    changed
 }
 
 /// Per-output-frame times (100 ns) on a stream whose t = 0 sits at
@@ -176,6 +265,7 @@ fn frame_times(p: &RenderProject, fps: u32, n: u64, offset_ms: f64) -> Vec<i64> 
 }
 
 /// A decoded frame copied out of Media Foundation.
+#[derive(Default)]
 struct Nv12 {
     y: Vec<u8>,
     uv: Vec<u8>,
@@ -203,6 +293,8 @@ enum Msg {
 /// schedule ahead of the compositor (bounded queue) and hands over tight NV12.
 struct Decoder {
     rx: Option<std::sync::mpsc::Receiver<Msg>>,
+    /// Finished frames going back to the decoder thread for reuse.
+    back: std::sync::mpsc::SyncSender<Nv12>,
     stop: std::sync::Arc<AtomicBool>,
     join: Option<std::thread::JoinHandle<()>>,
 }
@@ -210,6 +302,7 @@ struct Decoder {
 impl Decoder {
     fn spawn(path: PathBuf, hardware: bool, times: Vec<i64>) -> Self {
         let (tx, rx) = std::sync::mpsc::sync_channel::<Msg>(6);
+        let (back, spare_rx) = std::sync::mpsc::sync_channel::<Nv12>(8);
         let stop = std::sync::Arc::new(AtomicBool::new(false));
         let stop2 = stop.clone();
         let join = std::thread::spawn(move || {
@@ -238,7 +331,11 @@ impl Decoder {
                             info.width, info.height, s.reader.width, s.reader.height
                         )));
                     }
-                    let f = if changed { s.copy_tight()? } else { None };
+                    let f = if changed {
+                        s.copy_tight(spare_rx.try_recv().ok())?
+                    } else {
+                        None
+                    };
                     if tx.send(Msg::Frame(f)).is_err() {
                         break;
                     }
@@ -251,8 +348,16 @@ impl Decoder {
         });
         Self {
             rx: Some(rx),
+            back,
             stop,
             join: Some(join),
+        }
+    }
+
+    /// Hand a frame that was fully used back for reuse (dropped if the pool is full).
+    fn recycle(&self, f: Option<Nv12>) {
+        if let Some(f) = f {
+            let _ = self.back.try_send(f);
         }
     }
 
@@ -306,6 +411,8 @@ enum EncMsg {
 struct Encoder {
     tx: Option<std::sync::mpsc::SyncSender<EncMsg>>,
     ready: std::sync::mpsc::Receiver<Result<bool>>,
+    /// Frame buffers the worker has finished with, for reuse by the compositor.
+    back: std::sync::mpsc::Receiver<Vec<u8>>,
     join: Option<std::thread::JoinHandle<Result<()>>>,
 }
 
@@ -319,6 +426,7 @@ impl Encoder {
     ) -> Self {
         let (tx, rx) = std::sync::mpsc::sync_channel::<EncMsg>(4);
         let (rtx, ready) = std::sync::mpsc::channel::<Result<bool>>();
+        let (btx, back) = std::sync::mpsc::sync_channel::<Vec<u8>>(8);
         let join = std::thread::spawn(move || -> Result<()> {
             let _mf = match MfGuard::new() {
                 Ok(g) => g,
@@ -380,6 +488,7 @@ impl Encoder {
                     }
                     Sink::Gif(g) => g.push(&data, tag as f64 * 1000.0 / r.fps as f64)?,
                 }
+                let _ = btx.try_send(data);
             }
             if !finished {
                 return Err(RenderError::Cancelled);
@@ -403,6 +512,7 @@ impl Encoder {
         Self {
             tx: Some(tx),
             ready,
+            back,
             join: Some(join),
         }
     }
@@ -423,6 +533,11 @@ impl Encoder {
             Ok(r) => r,
             Err(_) => Err(self.worker_error()),
         }
+    }
+
+    /// Buffers the worker has finished with (non-blocking).
+    fn reclaim(&self) -> impl Iterator<Item = Vec<u8>> + '_ {
+        self.back.try_iter()
     }
 
     fn send(&mut self, tag: u64, data: Vec<u8>) -> Result<()> {
@@ -961,33 +1076,15 @@ fn run_group(
                 }
                 // Text annotations: one output-sized layer, rebuilt when it changes.
                 let unit = h as f64 / 1080.0;
-                let items: Vec<crate::text::TextItem> = s
-                    .annotations
-                    .iter()
-                    .filter(|a| a.kind == crate::model::AnnKind::Text)
-                    .map(|a| {
-                        let src = &p.annotations[a.index];
-                        crate::text::TextItem {
-                            text: src.text.clone(),
-                            color: [a.color[0] as f32, a.color[1] as f32, a.color[2] as f32],
-                            alpha: a.alpha as f32,
-                            font_px: (src.font * unit) as f32,
-                            rect: [
-                                a.geom[0] as f32,
-                                a.geom[1] as f32,
-                                a.geom[2] as f32,
-                                a.geom[3] as f32,
-                            ],
-                        }
-                    })
-                    .collect();
-                if items != o.ann_items {
-                    let layer = t.annotation_layer(&items, w as usize, h as usize);
+                if sync_text_items(&mut o.ann_items, &s, p, unit) {
+                    let layer = t.annotation_layer(&o.ann_items, w as usize, h as usize);
                     o.comp.set_annotation_text(layer.as_deref());
-                    o.ann_items = items;
                 }
             }
             let keys_alpha = s.keys.as_ref().map_or(0.0, |k| k.alpha);
+            for b in o.enc.reclaim() {
+                o.comp.recycle(b);
+            }
             let done = o.comp.submit(&s, i, keys_alpha, cam_uv, cam_lod)?;
             t_gpu += lap.elapsed().as_secs_f64();
             let lap = Instant::now();
@@ -1001,6 +1098,11 @@ fn run_group(
             for o in &outs {
                 progress(o.idx, f, Stage::Rendering);
             }
+        }
+        // Every output has used the frames; hand the buffers back to the decoders.
+        screen.recycle(sframe);
+        if let Some(c) = cam.as_ref() {
+            c.recycle(cframe);
         }
     }
     for o in &mut outs {
@@ -1153,6 +1255,125 @@ mod tests {
         assert!(pack_nv12(&y[..7], uv, 5, 3, 2).is_none()); // last Y row cut short
         assert!(pack_nv12(y, &uv[..3], 5, 3, 2).is_none()); // UV row cut short
         assert!(pack_nv12(y, uv, 2, 3, 2).is_none()); // pitch below width
+    }
+
+    /// Reusing a buffer must give the bytes a fresh allocation gives, including
+    /// the zero padding column of an odd-width frame, and must not reallocate.
+    #[test]
+    fn pack_nv12_into_reuses_buffers_and_matches_a_fresh_pack() {
+        let y1 = b"abc..def";
+        let uv1 = b"uvUV";
+        let y2 = b"XYZ..123";
+        let uv2 = b"wxWX";
+        let mut buf = Nv12::default();
+        assert!(pack_nv12_into(y1, uv1, 5, 3, 2, &mut buf));
+        let (yp, uvp) = (buf.y.as_ptr(), buf.uv.as_ptr());
+        // Dirty the padding like a stale frame would leave it.
+        buf.y[3] = 0xFF;
+        buf.y[7] = 0xFF;
+        assert!(pack_nv12_into(y2, uv2, 5, 3, 2, &mut buf));
+        let fresh = pack_nv12(y2, uv2, 5, 3, 2).unwrap();
+        assert_eq!(
+            (&buf.y, &buf.uv, buf.pitch),
+            (&fresh.y, &fresh.uv, fresh.pitch)
+        );
+        assert_eq!(&buf.y, b"XYZ\x00123\x00");
+        assert_eq!((buf.y.as_ptr(), buf.uv.as_ptr()), (yp, uvp));
+        // A differently sized frame resizes the same buffer correctly.
+        let big_y = vec![7u8; 8 * 4];
+        let big_uv = vec![9u8; 8 * 2];
+        assert!(pack_nv12_into(&big_y, &big_uv, 8, 8, 4, &mut buf));
+        let fresh = pack_nv12(&big_y, &big_uv, 8, 8, 4).unwrap();
+        assert_eq!(
+            (&buf.y, &buf.uv, buf.pitch),
+            (&fresh.y, &fresh.uv, fresh.pitch)
+        );
+        // Failure is reported, as before.
+        assert!(!pack_nv12_into(&y1[..7], uv1, 5, 3, 2, &mut buf));
+    }
+
+    fn text_ann(text: &str, start: f64, end: f64) -> crate::model::Ann {
+        crate::model::Ann {
+            id: "t".into(),
+            kind: crate::model::AnnKind::Text,
+            start,
+            end,
+            x: 0.1,
+            y: 0.2,
+            w: 0.3,
+            h: 0.2,
+            x2: 0.0,
+            y2: 0.0,
+            color: [1.0, 0.5, 0.0],
+            stroke: 4.0,
+            fill: false,
+            text: text.into(),
+            font: 54.0,
+            opacity: 1.0,
+            strength: 0.0,
+            dim: 0.0,
+            radius: 0.0,
+            fade: 0.0,
+        }
+    }
+
+    /// The per-frame text item list is updated in place: same content as a
+    /// rebuilt list, "changed" only when it really changed, and an unchanged
+    /// frame touches no allocation.
+    #[test]
+    fn sync_text_items_updates_in_place_and_reports_changes() {
+        let mut p = RenderProject::empty_for_tests();
+        let mut rect = text_ann("", 0.0, 1000.0);
+        rect.kind = crate::model::AnnKind::Rect;
+        p.annotations = vec![
+            text_ann("Alpha", 0.0, 1000.0),
+            rect,
+            text_ann("Beta", 500.0, 1500.0),
+        ];
+        let (w, h) = (1920.0, 1080.0);
+        let at = |t: f64| scene::build(&p, w, h, t, false);
+        let mut items = Vec::new();
+
+        let s = at(100.0);
+        assert!(sync_text_items(&mut items, &s, &p, h / 1080.0));
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].text, "Alpha");
+        assert_eq!(items[0].font_px, 54.0);
+        assert_eq!(items[0].color, [1.0, 0.5, 0.0]);
+        let (tp, cap) = (items[0].text.as_ptr(), items[0].text.capacity());
+        assert!(!sync_text_items(&mut items, &s, &p, h / 1080.0));
+        assert_eq!(
+            items[0].text.as_ptr(),
+            tp,
+            "unchanged frame must not realloc"
+        );
+        assert_eq!(items[0].text.capacity(), cap);
+
+        let s = at(700.0);
+        assert!(sync_text_items(&mut items, &s, &p, h / 1080.0));
+        let names: Vec<&str> = items.iter().map(|i| i.text.as_str()).collect();
+        assert_eq!(names, ["Alpha", "Beta"]);
+
+        let s = at(1200.0);
+        assert!(sync_text_items(&mut items, &s, &p, h / 1080.0));
+        let names: Vec<&str> = items.iter().map(|i| i.text.as_str()).collect();
+        assert_eq!(names, ["Beta"]);
+
+        let s = at(2000.0);
+        assert!(sync_text_items(&mut items, &s, &p, h / 1080.0));
+        assert!(items.is_empty());
+        assert!(!sync_text_items(&mut items, &s, &p, h / 1080.0));
+
+        // Fading changes the alpha only: reported as a change, text kept.
+        let mut p2 = p.clone();
+        p2.annotations[0].fade = 400.0;
+        let s = scene::build(&p2, w, h, 100.0, false);
+        let mut items = Vec::new();
+        assert!(sync_text_items(&mut items, &s, &p2, h / 1080.0));
+        let a0 = items[0].alpha;
+        let s = scene::build(&p2, w, h, 200.0, false);
+        assert!(sync_text_items(&mut items, &s, &p2, h / 1080.0));
+        assert!(items[0].alpha > a0);
     }
 
     #[test]

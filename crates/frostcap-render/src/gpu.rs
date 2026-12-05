@@ -341,9 +341,14 @@ pub struct Compositor {
     free: Vec<Vec<wgpu::Buffer>>,
     pending: VecDeque<Slot>,
     ring: usize,
+    /// Readback buffers handed back by the consumer, reused for later frames.
+    spare: Vec<Vec<u8>>,
 }
 
 const UNIFORM_VEC4S: usize = 77;
+
+/// Most readback buffers kept for reuse.
+const MAX_SPARE: usize = 8;
 
 fn align256(x: u32) -> u32 {
     x.div_ceil(256) * 256
@@ -607,6 +612,7 @@ impl Compositor {
             free: Vec::new(),
             pending: VecDeque::new(),
             ring,
+            spare: Vec::new(),
         })
     }
 
@@ -1241,7 +1247,9 @@ impl Compositor {
             .iter()
             .map(|(row, _, rows)| (*row * *rows) as usize)
             .sum();
-        let mut out = Vec::with_capacity(total);
+        let mut out = self.spare.pop().unwrap_or_default();
+        out.clear();
+        out.reserve(total);
         for (b, (row, padded, rows)) in slot.bufs.iter().zip(&layout) {
             {
                 let data = b
@@ -1257,6 +1265,20 @@ impl Compositor {
         }
         self.free.push(slot.bufs);
         Ok((slot.tag, out))
+    }
+
+    /// Hand a frame returned by [`Self::submit`] / [`Self::flush`] back once it
+    /// has been consumed; its allocation is reused for a later frame. The pool
+    /// is small and bounded: surplus buffers are simply dropped.
+    pub fn recycle(&mut self, buf: Vec<u8>) {
+        if self.spare.len() < MAX_SPARE {
+            self.spare.push(buf);
+        }
+    }
+
+    #[cfg(test)]
+    fn spare_len(&self) -> usize {
+        self.spare.len()
     }
 
     /// Wait for every in-flight frame.
@@ -1361,6 +1383,44 @@ mod tests {
             "UV {:?}",
             &uv[..4]
         );
+    }
+
+    /// A readback buffer handed back with `recycle` is the one the next frame
+    /// is returned in: same allocation, same bytes as a fresh readback.
+    #[test]
+    fn warp_recycled_readback_buffer_is_reused() {
+        let _gpu = gpu_serial();
+        let Ok(gpu) = warp() else {
+            eprintln!("no WARP adapter; skipped");
+            return;
+        };
+        let (w, h) = (64u32, 32u32);
+        let mut p = RenderProject::empty_for_tests();
+        p.canvas = (16, 16);
+        p.style.padding = 0.0;
+        p.style.radius = 0.0;
+        p.style.shadow = 0.0;
+        p.style.background.stops = vec![[1.0, 0.0, 0.0, 1.0]];
+        let mut c = Compositor::new(gpu, w, h, (16, 16), 1, None, Readback::Nv12).unwrap();
+        c.upload_screen_rgba(&[255u8, 0, 0, 255].repeat(16 * 16));
+        let s = scene::build(&p, w as f64, h as f64, 0.0, false);
+        let mut frames = c.submit(&s, 1, 0.0, [0.0, 0.0, 1.0, 1.0], 0.0).unwrap();
+        frames.extend(c.flush().unwrap());
+        let (_, first) = frames.pop().unwrap();
+        let ptr = first.as_ptr();
+        let want = first.clone();
+        c.recycle(first);
+        let mut frames = c.submit(&s, 2, 0.0, [0.0, 0.0, 1.0, 1.0], 0.0).unwrap();
+        frames.extend(c.flush().unwrap());
+        let (tag, second) = frames.pop().unwrap();
+        assert_eq!(tag, 2);
+        assert_eq!(second, want);
+        assert_eq!(second.as_ptr(), ptr, "the recycled allocation is reused");
+        // The pool is bounded: handing back many buffers does not grow it forever.
+        for _ in 0..100 {
+            c.recycle(Vec::with_capacity(16));
+        }
+        assert!(c.spare_len() <= 8);
     }
 
     /// Software (WARP) path: render a synthetic frame and check background
