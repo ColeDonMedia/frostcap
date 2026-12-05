@@ -29,3 +29,20 @@
    `gpu.rs finish_one` allocate per frame.
 7. `render/audio.rs` decodes each whole audio track into memory (about 1.4 GB per hour per track); stream it.
 8. `backend.rs` emits `recording://tick` at 10 Hz and reads free disk space every health check.
+
+## Rust-side changes (library crates)
+
+Done, each with a test written first:
+
+- Input sampler caches the foreground window rect (one query per ~100 ms instead of 120 per second).
+- Audio capture drains every eighth of the device buffer (25 ms for the usual 200 ms buffer) instead of every 10 ms.
+- H.264 sink writer asks for low-latency mode and no B-frames through ICodecAPI; it fails soft. One of the two options was accepted on the test machine.
+- Export reuses NV12 planes, readback buffers and the text-item list across frames. Decoded frames hash identically before and after on 12 scenarios.
+
+Not done, and why:
+
+- Texture pool in screen capture: the encoder reads the frame asynchronously, so reuse needs in-flight tracking. Not shipped unverified.
+- SRV/RTV caching in `hdr_gpu.rs`: only pays off once the texture pool exists.
+- Whole-track audio decode in `render/audio.rs`: only the test reference path uses it; real exports already stream.
+- `src-tauri` (10 Hz tick, disk-space reads) and the release exe were never built here (no MSVC `cl.exe`).
+- No before/after CPU or GPU measurements were taken. `verify_edits` could not pass on a synthetic fixture (caption position check), so the 12-scenario hash comparison was the substitute.
