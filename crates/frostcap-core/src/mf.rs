@@ -382,9 +382,23 @@ mod tests {
             w.write_sample(&s, i * cfg.frame_hns(), cfg.frame_hns())
                 .unwrap();
         }
-        std::thread::sleep(std::time::Duration::from_millis(1500));
         std::mem::forget(w); // simulate a crash: no Finalize
-        let info = crate::mp4::inspect(&path).expect("parsable");
+        // Fragments reach disk asynchronously; poll instead of a fixed sleep so a
+        // loaded machine does not turn this into a flake.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let info = loop {
+            if let Some(i) = crate::mp4::inspect(&path)
+                && i.playable()
+                && i.duration_ms >= 1000
+            {
+                break i;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "never became playable"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        };
         assert!(info.playable(), "{info:?}");
         assert!(info.duration_ms >= 1000, "{info:?}");
     }

@@ -42,6 +42,7 @@ texts are printed once with the list of packages that ship them.
 
 - `frostcap-core` 0.1.0 (MIT) - Frostcap capture, input-metadata, project format and auto-zoom core (no UI).
 - `frostcap-export` 0.1.0 (MIT) - Frostcap export orchestration: raw copy or baked render, cancel, atomic output.
+- `frostcap-mcp` 0.1.0 (MIT) - Frostcap MCP server: lets an MCP client (e.g. Claude) record, edit and export through local stdio. No network.
 - `frostcap-project` 0.1.0 (MIT) - Frostcap project.json schema, validation and loading (serde only, no OS code).
 - `frostcap-render` 0.1.0 (MIT) - Frostcap offline export renderer: MF decode -> wgpu (DX12) compositor -> MF H.264/AAC encode, plus GIF.
 - `frostcap` 0.1.0 (MIT) - Frostcap - free screen recorder and editor for Windows
@@ -71,7 +72,7 @@ MIT OR Apache-2.0: 95 · MIT: 19 · Apache-2.0 OR MIT: 17 · Unicode-3.0: 15 · 
 | cfb | 0.14.0 | MIT | <https://github.com/mdsteele/rust-cfb> |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | <https://github.com/rust-lang/cfg-if> |
 | codespan-reporting | 0.13.1 | Apache-2.0 | <https://github.com/brendanzab/codespan> |
-| cookie | 0.18.2 | MIT OR Apache-2.0 | <https://github.com/SergioBenitez/cookie-rs> |
+| cookie | 0.18.3 | MIT OR Apache-2.0 | <https://github.com/SergioBenitez/cookie-rs> |
 | crossbeam-channel | 0.5.17 | MIT OR Apache-2.0 | <https://github.com/crossbeam-rs/crossbeam> |
 | crossbeam-deque | 0.8.8 | MIT OR Apache-2.0 | <https://github.com/crossbeam-rs/crossbeam> |
 | crossbeam-epoch | 0.9.21 | MIT OR Apache-2.0 | <https://github.com/crossbeam-rs/crossbeam> |
@@ -87,7 +88,7 @@ MIT OR Apache-2.0: 95 · MIT: 19 · Apache-2.0 OR MIT: 17 · Unicode-3.0: 15 · 
 | erased-serde | 0.4.11 | MIT OR Apache-2.0 | <https://github.com/dtolnay/erased-serde> |
 | fnv | 1.0.7 | Apache-2.0 / MIT | <https://github.com/servo/rust-fnv> |
 | foldhash | 0.2.0 | Zlib | <https://github.com/orlp/foldhash> |
-| form_urlencoded | 1.2.2 | MIT OR Apache-2.0 | <https://github.com/servo/rust-url> |
+| form_urlencoded | 1.2.3 | MIT OR Apache-2.0 | <https://github.com/servo/rust-url> |
 | getrandom | 0.3.4 | MIT OR Apache-2.0 | <https://github.com/rust-random/getrandom> |
 | gif | 0.14.2 | MIT OR Apache-2.0 | <https://github.com/image-rs/image-gif> |
 | glob | 0.3.4 | MIT OR Apache-2.0 | <https://github.com/rust-lang/glob> |
@@ -132,7 +133,7 @@ MIT OR Apache-2.0: 95 · MIT: 19 · Apache-2.0 OR MIT: 17 · Unicode-3.0: 15 · 
 | percent-encoding | 2.3.2 | MIT OR Apache-2.0 | <https://github.com/servo/rust-url/> |
 | phf_shared | 0.13.1 | MIT | <https://github.com/rust-phf/rust-phf> |
 | phf | 0.13.1 | MIT | <https://github.com/rust-phf/rust-phf> |
-| pin-project-lite | 0.2.17 | Apache-2.0 OR MIT | <https://github.com/taiki-e/pin-project-lite> |
+| pin-project-lite | 0.2.19 | Apache-2.0 OR MIT | <https://github.com/taiki-e/pin-project-lite> |
 | plist | 1.10.4 | MIT | <https://github.com/ebarnard/rust-plist/> |
 | potential_utf | 0.1.6 | Unicode-3.0 | <https://github.com/unicode-org/icu4x> |
 | powerfmt | 0.2.1 | MIT OR Apache-2.0 | <https://github.com/jhpratt/powerfmt> |
@@ -152,7 +153,7 @@ MIT OR Apache-2.0: 95 · MIT: 19 · Apache-2.0 OR MIT: 17 · Unicode-3.0: 15 · 
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 | <https://github.com/bluss/scopeguard> |
 | semver | 1.0.28 | MIT OR Apache-2.0 | <https://github.com/dtolnay/semver> |
 | serde_core | 1.0.229 | MIT OR Apache-2.0 | <https://github.com/serde-rs/serde> |
-| serde_json | 1.0.154 | MIT OR Apache-2.0 | <https://github.com/serde-rs/json> |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 | <https://github.com/serde-rs/json> |
 | serde_spanned | 1.1.3 | MIT OR Apache-2.0 | <https://github.com/toml-rs/toml> |
 | serde_with | 3.24.0 | MIT OR Apache-2.0 | <https://github.com/jonasbb/serde_with/> |
 | serde-untagged | 0.1.9 | MIT OR Apache-2.0 | <https://github.com/dtolnay/serde-untagged> |
@@ -183,7 +184,7 @@ MIT OR Apache-2.0: 95 · MIT: 19 · Apache-2.0 OR MIT: 17 · Unicode-3.0: 15 · 
 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | <https://github.com/dtolnay/unicode-ident> |
 | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 | <https://github.com/unicode-rs/unicode-segmentation> |
 | unicode-width | 0.2.3 | MIT OR Apache-2.0 | <https://github.com/unicode-rs/unicode-width> |
-| url | 2.5.8 | MIT OR Apache-2.0 | <https://github.com/servo/rust-url> |
+| url | 2.5.9 | MIT OR Apache-2.0 | <https://github.com/servo/rust-url> |
 | urlpattern | 0.6.0 | MIT | <https://github.com/denoland/rust-urlpattern> |
 | utf_types | 1.0.0 | Apache-2.0 OR MIT | <https://github.com/hsivonen/utf_types> |
 | utf8_iter | 1.1.0 | Apache-2.0 OR MIT | <https://github.com/hsivonen/utf8_iter> |
@@ -499,7 +500,7 @@ and, for MIT/Apache-2.0, is also reproduced in the texts below. Copyright: the l
 
 ### Text 1
 
-Used by: ab_glyph_rasterizer 0.1.10, fdeflate 0.3.7, half 2.7.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, naga 30.0.2, naga-types 30.0.2, npm: @tauri-apps/api 2.12.5, num-conv 0.2.2, pin-project-lite 0.2.17, range-alloc 0.1.5, raw-window-handle 0.6.2, tauri 2.12.6, tauri-build 2.7.5, tauri-codegen 2.7.5, tauri-macros 2.7.5, tauri-runtime 2.12.3, tauri-runtime-wry 2.12.4, tauri-utils 2.10.3, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, wgpu 30.0.2, wgpu-core 30.0.2, wgpu-core-deps-windows-linux-android 30.0.2, wgpu-hal 30.0.2, wgpu-naga-bridge 30.0.2, wgpu-types 30.0.2
+Used by: ab_glyph_rasterizer 0.1.10, fdeflate 0.3.7, half 2.7.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, naga 30.0.2, naga-types 30.0.2, npm: @tauri-apps/api 2.12.5, num-conv 0.2.2, pin-project-lite 0.2.19, range-alloc 0.1.5, raw-window-handle 0.6.2, tauri 2.12.6, tauri-build 2.7.5, tauri-codegen 2.7.5, tauri-macros 2.7.5, tauri-runtime 2.12.3, tauri-runtime-wry 2.12.4, tauri-utils 2.10.3, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, wgpu 30.0.2, wgpu-core 30.0.2, wgpu-core-deps-windows-linux-android 30.0.2, wgpu-hal 30.0.2, wgpu-naga-bridge 30.0.2, wgpu-types 30.0.2
 
 ~~~~text
 Apache License
@@ -909,7 +910,7 @@ OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ### Text 4
 
-Used by: adler2 2.0.1, allocator-api2 0.2.21, anyhow 1.0.104, camino 1.2.6, cargo_metadata 0.19.2, cargo-platform 0.1.9, displaydoc 0.2.7, dtoa 1.0.11, dyn-clone 1.0.20, erased-serde 0.4.11, fastrand 2.5.0, itoa 1.0.19, once_cell 1.21.4, pin-project-lite 0.2.17, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 1.1.0, rustc-hash 2.1.3, semver 1.0.28, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_derive_internals 0.29.1, serde_json 1.0.154, serde_repr 0.1.21, serde-untagged 0.1.9, servo_arc 0.4.3, syn 2.0.119, syn 3.0.10, thiserror 2.0.21, thiserror-impl 2.0.21, typeid 1.0.3, unicode-ident 1.0.27, zmij 1.0.23
+Used by: adler2 2.0.1, allocator-api2 0.2.21, anyhow 1.0.104, camino 1.2.6, cargo_metadata 0.19.2, cargo-platform 0.1.9, displaydoc 0.2.7, dtoa 1.0.11, dyn-clone 1.0.20, erased-serde 0.4.11, fastrand 2.5.0, itoa 1.0.19, once_cell 1.21.4, pin-project-lite 0.2.19, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 1.1.0, rustc-hash 2.1.3, semver 1.0.28, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_derive_internals 0.29.1, serde_json 1.0.157, serde_repr 0.1.21, serde-untagged 0.1.9, servo_arc 0.4.3, syn 2.0.119, syn 3.0.10, thiserror 2.0.21, thiserror-impl 2.0.21, typeid 1.0.3, unicode-ident 1.0.27, zmij 1.0.23
 
 ~~~~text
 Permission is hereby granted, free of charge, to any
@@ -1027,7 +1028,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 ### Text 9
 
-Used by: allocator-api2 0.2.21, anyhow 1.0.104, dtoa 1.0.11, dyn-clone 1.0.20, erased-serde 0.4.11, itoa 1.0.19, libc 0.2.191, litrs 1.0.1, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 2.1.3, semver 1.0.28, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_derive_internals 0.29.1, serde_json 1.0.154, serde_repr 0.1.21, serde-untagged 0.1.9, syn 2.0.119, syn 3.0.10, thiserror 2.0.21, thiserror-impl 2.0.21, typeid 1.0.3, unicode-ident 1.0.27
+Used by: allocator-api2 0.2.21, anyhow 1.0.104, dtoa 1.0.11, dyn-clone 1.0.20, erased-serde 0.4.11, itoa 1.0.19, libc 0.2.191, litrs 1.0.1, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 2.1.3, semver 1.0.28, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_derive_internals 0.29.1, serde_json 1.0.157, serde_repr 0.1.21, serde-untagged 0.1.9, syn 2.0.119, syn 3.0.10, thiserror 2.0.21, thiserror-impl 2.0.21, typeid 1.0.3, unicode-ident 1.0.27
 
 ~~~~text
 Apache License
@@ -1210,7 +1211,7 @@ END OF TERMS AND CONDITIONS
 
 ### Text 10
 
-Used by: arrayvec 0.7.8, autocfg 1.5.1, base64 0.23.1, bitflags 2.13.2, camino 1.2.6, cc 1.11.2, cfg-if 1.0.5, crossbeam-channel 0.5.17, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-utils 0.8.23, displaydoc 0.2.7, either 1.19.0, equivalent 1.0.3, fastrand 2.5.0, find-msvc-tools 0.1.15, flate2 1.1.11, fnv 1.0.7, form_urlencoded 1.2.2, gif 0.14.2, glob 0.3.4, hashbrown 0.12.3, hashbrown 0.16.1, hashbrown 0.17.1, heck 0.5.0, html5ever 0.39.0, idna 1.1.0, idna_adapter 1.2.2, indexmap 1.9.3, indexmap 2.14.2, keyboard-types 0.8.3, lock_api 0.4.14, log 0.4.35, markup5ever 0.39.0, mime 0.3.18, muda 0.20.0, num-traits 0.2.19, once_cell 1.21.4, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, png 0.18.1, rayon 1.12.0, rayon-core 1.13.0, regex 1.13.1, regex-automata 0.4.18, regex-syntax 0.8.11, renderdoc-sys 1.1.0, rustc_version 0.4.1, rustc-hash 1.1.0, scopeguard 1.2.0, serde_with 3.24.0, serde_with_macros 3.24.0, servo_arc 0.4.3, smallvec 1.16.5, stable_deref_trait 1.2.1, string_cache 0.9.0, string_cache_codegen 0.6.1, tendril 0.5.1, unicode-segmentation 1.13.3, unicode-width 0.2.3, url 2.5.8, uuid 1.29.3, version_check 0.9.5, web_atoms 0.2.6, weezl 0.1.12, window-vibrancy 0.8.1, wry 0.57.2
+Used by: arrayvec 0.7.8, autocfg 1.5.1, base64 0.23.1, bitflags 2.13.2, camino 1.2.6, cc 1.11.2, cfg-if 1.0.5, crossbeam-channel 0.5.17, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-utils 0.8.23, displaydoc 0.2.7, either 1.19.0, equivalent 1.0.3, fastrand 2.5.0, find-msvc-tools 0.1.15, flate2 1.1.11, fnv 1.0.7, form_urlencoded 1.2.3, gif 0.14.2, glob 0.3.4, hashbrown 0.12.3, hashbrown 0.16.1, hashbrown 0.17.1, heck 0.5.0, html5ever 0.39.0, idna 1.1.0, idna_adapter 1.2.2, indexmap 1.9.3, indexmap 2.14.2, keyboard-types 0.8.3, lock_api 0.4.14, log 0.4.35, markup5ever 0.39.0, mime 0.3.18, muda 0.20.0, num-traits 0.2.19, once_cell 1.21.4, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, png 0.18.1, rayon 1.12.0, rayon-core 1.13.0, regex 1.13.1, regex-automata 0.4.18, regex-syntax 0.8.11, renderdoc-sys 1.1.0, rustc_version 0.4.1, rustc-hash 1.1.0, scopeguard 1.2.0, serde_with 3.24.0, serde_with_macros 3.24.0, servo_arc 0.4.3, smallvec 1.16.5, stable_deref_trait 1.2.1, string_cache 0.9.0, string_cache_codegen 0.6.1, tendril 0.5.1, unicode-segmentation 1.13.3, unicode-width 0.2.3, url 2.5.9, uuid 1.29.3, version_check 0.9.5, web_atoms 0.2.6, weezl 0.1.12, window-vibrancy 0.8.1, wry 0.57.2
 
 ~~~~text
 Apache License
@@ -2739,7 +2740,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### Text 31
 
-Used by: cookie 0.18.2
+Used by: cookie 0.18.3
 
 ~~~~text
 Apache License
@@ -2948,7 +2949,7 @@ limitations under the License.
 
 ### Text 32
 
-Used by: cookie 0.18.2
+Used by: cookie 0.18.3
 
 ~~~~text
 Copyright (c) 2017 Sergio Benitez
@@ -5344,7 +5345,7 @@ the following restrictions:
 
 ### Text 59
 
-Used by: form_urlencoded 1.2.2
+Used by: form_urlencoded 1.2.3
 
 ~~~~text
 Copyright (c) 2013-2016 The rust-url developers
@@ -6403,7 +6404,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 
 ### Text 76
 
-Used by: idna 1.1.0, percent-encoding 2.3.2, url 2.5.8
+Used by: idna 1.1.0, percent-encoding 2.3.2, url 2.5.9
 
 ~~~~text
 Copyright (c) 2013-2025 The rust-url developers
