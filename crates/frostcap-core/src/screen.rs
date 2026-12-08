@@ -1286,4 +1286,35 @@ mod tests {
         assert!(cap.stop().is_err());
         let _ = std::fs::remove_file(&path);
     }
+
+    /// Regression: WriteSample used to run inside the WGC callback and deadlocked
+    /// against the hardware encoder. The pump must queue without blocking, drop when
+    /// full, keep times strictly increasing and hand the writer back with every
+    /// queued sample written.
+    #[test]
+    #[ignore = "needs a GPU and Media Foundation"]
+    fn pump_queues_frames_off_the_caller_thread() {
+        let (device, _ctx) = create_device().unwrap();
+        let path = crate::test_tmp_dir().join(format!("pump-{}.mp4", std::process::id()));
+        let cfg = WriterConfig::with_auto_bitrate(320, 240, 30);
+        let w = H264Writer::create(&path, cfg, WriterInput::D3D11Bgra(&device)).unwrap();
+        let mut pump = WriterPump::new(w).unwrap();
+        let tex = new_texture(&device, 320, 240).unwrap();
+        let dur = cfg.frame_hns();
+        let t = Instant::now();
+        for i in 0..40i64 {
+            // Same time twice: the pump must still keep times increasing.
+            pump.write_texture(&tex, (i / 2) * dur, dur, false).unwrap();
+        }
+        assert!(
+            t.elapsed() < Duration::from_secs(5),
+            "queuing must not wait for the encoder"
+        );
+        let last = pump.last_time().unwrap();
+        let w = pump.into_writer().unwrap();
+        assert!(w.samples() >= 1 && w.samples() <= 40);
+        assert_eq!(w.last_time(), Some(last));
+        drop(w);
+        let _ = std::fs::remove_file(&path);
+    }
 }

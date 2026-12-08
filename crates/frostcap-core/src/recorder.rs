@@ -976,7 +976,17 @@ mod tests {
         let hb = Heartbeat::start(&dir, tl.clone(), std::time::Duration::from_millis(50));
         tl.anchor(1_000);
         tl.pause(2_000);
-        std::thread::sleep(std::time::Duration::from_millis(200));
+        // Wait for a beat that carries both values (the file is replaced by rename, so
+        // a read can race it), however loaded the machine is.
+        let read = || -> Option<SessionSidecar> {
+            serde_json::from_slice(&fs::read(dir.join(SESSION_SIDECAR)).ok()?).ok()
+        };
+        let wait = std::time::Instant::now();
+        while wait.elapsed() < std::time::Duration::from_secs(10)
+            && !read().is_some_and(|s| s.t0_hns.is_some() && s.paused_since.is_some())
+        {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         drop(hb); // stop writing before reading (Windows rename vs. open race)
         let s: SessionSidecar =
             serde_json::from_slice(&fs::read(dir.join(SESSION_SIDECAR)).unwrap()).unwrap();

@@ -613,15 +613,23 @@ mod tests {
         };
         let (tx, rx) = mpsc::channel();
         let st = stop.clone();
+        let delivered = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let d = delivered.clone();
         std::thread::spawn(move || {
             let mut got = 0;
             let err = capture_loop(&mut reader, &st, |_, _| {
                 got += 1;
+                d.store(got, Ordering::Release);
                 Ok(())
             });
             let _ = tx.send((got, err.is_some()));
         });
-        std::thread::sleep(Duration::from_millis(100));
+        // Wait until the camera has stalled (all frames delivered), however loaded the
+        // machine is, instead of assuming 100 ms is enough for the thread to run.
+        let wait = Instant::now();
+        while delivered.load(Ordering::Acquire) < 3 && wait.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let t = Instant::now();
         let (got, errored) = stop_worker(
             &stop,
@@ -632,8 +640,10 @@ mod tests {
         )
         .expect("loop must end");
         assert!(t.elapsed() < Duration::from_secs(1));
+        // recv_timeout waits on a coarser clock than Instant on Windows (it can return
+        // ~15 ms early), so allow that skew; an immediate interrupt would be ~0 ms.
         assert!(
-            t.elapsed() >= Duration::from_millis(200),
+            t.elapsed() >= Duration::from_millis(150),
             "the grace period is honoured first"
         );
         assert_eq!(got, 3);

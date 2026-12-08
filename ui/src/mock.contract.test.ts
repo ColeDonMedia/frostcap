@@ -38,7 +38,8 @@ describe("mock responses have the Rust shapes", () => {
   const cmds = readdirSync(join(dir, "commands")).map((f) => f.replace(/\.json$/, ""));
   it.each(cmds.filter((c) => !["start_recording", "stop_recording", "pause_recording", "resume_recording", "recording_state"].includes(c)))("%s", async (name) => {
     const f = fx(`commands/${name}`);
-    const res = await mockInvoke(name, structuredClone(f.args));
+    // __fast skips the simulated export progress delays (shape check only).
+    const res = await mockInvoke(name, { ...structuredClone(f.args), __fast: true });
     // The scrub fixture shows the response type only; a real scrub with keys:true empties tracks.keys.
     const opt = name === "scrub_project" ? new Set([...OPTIONAL, ".tracks.keys"]) : OPTIONAL;
     const got = shape(res, opt);
