@@ -640,10 +640,10 @@ mod tests {
         )
         .expect("loop must end");
         assert!(t.elapsed() < Duration::from_secs(1));
-        // recv_timeout waits on a coarser clock than Instant on Windows (it can return
-        // ~15 ms early), so allow that skew; an immediate interrupt would be ~0 ms.
+        // The full grace period must elapse before the interrupt fires (an immediate
+        // interrupt would be ~0 ms). Measured 40/40 runs at this bound.
         assert!(
-            t.elapsed() >= Duration::from_millis(150),
+            t.elapsed() >= Duration::from_millis(200),
             "the grace period is honoured first"
         );
         assert_eq!(got, 3);

@@ -390,13 +390,17 @@ impl Shared {
         Ok(())
     }
 
-    fn write(&mut self, out: ID3D11Texture2D, pos: i64) -> Result<()> {
+    /// `block` waits for queue room (only from the owner thread, never the capture callback).
+    fn write(&mut self, out: ID3D11Texture2D, pos: i64, block: bool) -> Result<()> {
+        let mut queued = true;
         if let Some(w) = self.writer.as_mut() {
             let dur = w.config().frame_hns();
-            w.write_texture(&out, pos, dur, false)?;
+            queued = w.write_texture(&out, pos, dur, block)?;
         }
         self.last_tex = Some(out);
-        self.dirty = false;
+        // A dropped canvas snapshot must be retried by tick(); a single-display frame is
+        // repeated by the keepalive, so it needs no flag.
+        self.dirty = !queued && self.canvas.is_some();
         Ok(())
     }
 
@@ -412,7 +416,7 @@ impl Shared {
         let out = new_texture(&self.device, self.width, self.height)?;
         // SAFETY: same device, same size and format.
         unsafe { self.context.CopyResource(&out, &canvas) };
-        self.write(out, pos)
+        self.write(out, pos, force)
     }
 
     /// Handle a frame of source `idx`.
@@ -482,7 +486,7 @@ impl Shared {
             None,
             src.hdr,
         )?;
-        self.write(out, pos)
+        self.write(out, pos, false)
     }
 
     /// Write the hold frame and finalize. Returns (samples, duration_hns).
@@ -492,13 +496,19 @@ impl Shared {
             && let Some(end) = end_pos
         {
             let dur = self.writer.as_ref().map_or(0, |w| w.config().frame_hns());
-            self.snapshot((end - dur).max(0), true)?;
+            if let Err(e) = self.snapshot((end - dur).max(0), true) {
+                // Finalize what was written; the caller reports this as a warning.
+                self.error.get_or_insert(e);
+            }
         }
         let Some(pump) = self.writer.take() else {
             return Err(Error::Capture("encoder already closed".into()));
         };
         // Drain the queue; from here the encoder is driven from this thread again.
-        let mut w = pump.into_writer()?;
+        let (mut w, tail_error) = pump.into_writer()?;
+        if let Some(e) = tail_error {
+            self.error.get_or_insert(e);
+        }
         let dur = w.config().frame_hns();
         if let (Some(end), Some(last), Some(tex)) = (end_pos, w.last_time(), self.last_tex.as_ref())
             && end - dur > last
@@ -720,13 +730,14 @@ impl WriterPump {
     }
 
     /// Queue a frame. `block` waits for room (never from the capture callback).
+    /// Returns false when the queue was full and the frame was dropped.
     fn write_texture(
         &mut self,
         tex: &ID3D11Texture2D,
         time: i64,
         dur: i64,
         block: bool,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         if let Some(e) = self.take_error() {
             return Err(e);
         }
@@ -743,7 +754,7 @@ impl WriterPump {
         } else {
             match tx.try_send(job) {
                 Ok(()) => true,
-                Err(mpsc::TrySendError::Full(_)) => return Ok(()),
+                Err(mpsc::TrySendError::Full(_)) => return Ok(false),
                 Err(mpsc::TrySendError::Disconnected(_)) => false,
             }
         };
@@ -753,11 +764,12 @@ impl WriterPump {
                 .unwrap_or_else(|| Error::Capture("encoder thread ended".into())));
         }
         self.last_time = Some(time);
-        Ok(())
+        Ok(true)
     }
 
-    /// Drain the queue and take the writer back.
-    fn into_writer(mut self) -> Result<H264Writer> {
+    /// Drain the queue and take the writer back, with any error the encoder thread hit
+    /// on frames still queued (the writer itself is still finalizable).
+    fn into_writer(mut self) -> Result<(H264Writer, Option<Error>)> {
         self.tx = None;
         let handle = self
             .handle
@@ -766,10 +778,8 @@ impl WriterPump {
         let w = handle
             .join()
             .map_err(|_| Error::Capture("encoder thread panicked".into()))?;
-        match self.take_error() {
-            Some(e) => Err(e),
-            None => Ok(w.0),
-        }
+        let err = self.take_error();
+        Ok((w.0, err))
     }
 }
 
@@ -1140,6 +1150,8 @@ fn run_owner(
     }
     let frame_error = s.error.take();
     let finish = s.finish(timeline.position(stop_now));
+    // finish() records an encoder error found while draining; report it like a frame error.
+    let frame_error = frame_error.or_else(|| s.error.take());
     drop(s);
     if let Some(e) = frame_error {
         // Keep what was written if possible, but report the failure.
@@ -1302,17 +1314,22 @@ mod tests {
         let tex = new_texture(&device, 320, 240).unwrap();
         let dur = cfg.frame_hns();
         let t = Instant::now();
+        let mut queued = 0;
         for i in 0..40i64 {
             // Same time twice: the pump must still keep times increasing.
-            pump.write_texture(&tex, (i / 2) * dur, dur, false).unwrap();
+            if pump.write_texture(&tex, (i / 2) * dur, dur, false).unwrap() {
+                queued += 1;
+            }
         }
+        assert!(queued >= 1, "the first frame always has room");
         assert!(
             t.elapsed() < Duration::from_secs(5),
             "queuing must not wait for the encoder"
         );
         let last = pump.last_time().unwrap();
-        let w = pump.into_writer().unwrap();
-        assert!(w.samples() >= 1 && w.samples() <= 40);
+        let (w, tail_error) = pump.into_writer().unwrap();
+        assert!(tail_error.is_none(), "{tail_error:?}");
+        assert!(w.samples() >= 1 && w.samples() <= queued);
         assert_eq!(w.last_time(), Some(last));
         drop(w);
         let _ = std::fs::remove_file(&path);
