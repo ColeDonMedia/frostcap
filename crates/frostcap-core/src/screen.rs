@@ -150,7 +150,7 @@ impl Src {
 }
 
 struct Shared {
-    writer: Option<H264Writer>,
+    writer: Option<WriterPump>,
     device: ID3D11Device,
     context: ID3D11DeviceContext,
     last_tex: Option<ID3D11Texture2D>,
@@ -393,7 +393,7 @@ impl Shared {
     fn write(&mut self, out: ID3D11Texture2D, pos: i64) -> Result<()> {
         if let Some(w) = self.writer.as_mut() {
             let dur = w.config().frame_hns();
-            w.write_texture(&out, pos, dur)?;
+            w.write_texture(&out, pos, dur, false)?;
         }
         self.last_tex = Some(out);
         self.dirty = false;
@@ -405,7 +405,7 @@ impl Shared {
         let Some(canvas) = self.canvas.clone() else {
             return Ok(());
         };
-        let last = self.writer.as_ref().and_then(H264Writer::last_time);
+        let last = self.writer.as_ref().and_then(WriterPump::last_time);
         if !force && throttled(last, pos, self.min_interval) {
             return Ok(());
         }
@@ -448,7 +448,7 @@ impl Shared {
             self.dirty = true;
             return self.snapshot(pos, false);
         }
-        let last = self.writer.as_ref().and_then(H264Writer::last_time);
+        let last = self.writer.as_ref().and_then(WriterPump::last_time);
         if throttled(last, pos, self.min_interval) {
             return Ok(());
         }
@@ -494,9 +494,11 @@ impl Shared {
             let dur = self.writer.as_ref().map_or(0, |w| w.config().frame_hns());
             self.snapshot((end - dur).max(0), true)?;
         }
-        let Some(mut w) = self.writer.take() else {
+        let Some(pump) = self.writer.take() else {
             return Err(Error::Capture("encoder already closed".into()));
         };
+        // Drain the queue; from here the encoder is driven from this thread again.
+        let mut w = pump.into_writer()?;
         let dur = w.config().frame_hns();
         if let (Some(end), Some(last), Some(tex)) = (end_pos, w.last_time(), self.last_tex.as_ref())
             && end - dur > last
@@ -650,6 +652,136 @@ impl<T> Drop for JoinGuard<T> {
     }
 }
 
+/// Frames queued for the encoder thread before new ones are dropped.
+const PUMP_DEPTH: usize = 8;
+
+type PumpJob = (SendBox<ID3D11Texture2D>, i64, i64);
+
+/// Runs `IMFSinkWriter::WriteSample` on its own thread. The WGC frame callback holds
+/// device-level locks; encoding there deadlocks against the hardware encoder's own
+/// device access, so the callback only blits and queues. When the queue is full the
+/// frame is dropped (variable frame rate keeps the timeline correct).
+struct WriterPump {
+    tx: Option<mpsc::SyncSender<PumpJob>>,
+    handle: Option<JoinHandle<SendBox<H264Writer>>>,
+    err: Arc<Mutex<Option<Error>>>,
+    cfg: WriterConfig,
+    last_time: Option<i64>,
+}
+
+impl WriterPump {
+    fn new(writer: H264Writer) -> Result<Self> {
+        let cfg = writer.config();
+        let last_time = writer.last_time();
+        let (tx, rx) = mpsc::sync_channel::<PumpJob>(PUMP_DEPTH);
+        let err = Arc::new(Mutex::new(None));
+        let thread_err = Arc::clone(&err);
+        let writer = SendBox(writer);
+        let handle = thread::Builder::new()
+            .name("frostcap-encoder".into())
+            .spawn(move || {
+                let mut w = writer.0;
+                // SAFETY: balanced below; the process MTA is pinned anyway.
+                let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
+                for (tex, time, dur) in rx {
+                    if let Err(e) = w.write_texture(&tex.0, time, dur) {
+                        if let Ok(mut g) = thread_err.lock() {
+                            g.get_or_insert(e);
+                        }
+                        break;
+                    }
+                }
+                if com {
+                    // SAFETY: paired with the successful CoInitializeEx above.
+                    unsafe { CoUninitialize() };
+                }
+                SendBox(w)
+            })
+            .map_err(|e| Error::Capture(e.to_string()))?;
+        Ok(Self {
+            tx: Some(tx),
+            handle: Some(handle),
+            err,
+            cfg,
+            last_time,
+        })
+    }
+
+    fn config(&self) -> WriterConfig {
+        self.cfg
+    }
+
+    fn last_time(&self) -> Option<i64> {
+        self.last_time
+    }
+
+    fn take_error(&self) -> Option<Error> {
+        self.err.lock().ok().and_then(|mut g| g.take())
+    }
+
+    /// Queue a frame. `block` waits for room (never from the capture callback).
+    fn write_texture(
+        &mut self,
+        tex: &ID3D11Texture2D,
+        time: i64,
+        dur: i64,
+        block: bool,
+    ) -> Result<()> {
+        if let Some(e) = self.take_error() {
+            return Err(e);
+        }
+        let time = match self.last_time {
+            Some(last) if time <= last => last + 1,
+            _ => time.max(0),
+        };
+        let job = (SendBox(tex.clone()), time, dur);
+        let Some(tx) = self.tx.as_ref() else {
+            return Err(Error::Capture("encoder already closed".into()));
+        };
+        let sent = if block {
+            tx.send(job).is_ok()
+        } else {
+            match tx.try_send(job) {
+                Ok(()) => true,
+                Err(mpsc::TrySendError::Full(_)) => return Ok(()),
+                Err(mpsc::TrySendError::Disconnected(_)) => false,
+            }
+        };
+        if !sent {
+            return Err(self
+                .take_error()
+                .unwrap_or_else(|| Error::Capture("encoder thread ended".into())));
+        }
+        self.last_time = Some(time);
+        Ok(())
+    }
+
+    /// Drain the queue and take the writer back.
+    fn into_writer(mut self) -> Result<H264Writer> {
+        self.tx = None;
+        let handle = self
+            .handle
+            .take()
+            .ok_or_else(|| Error::Capture("encoder already closed".into()))?;
+        let w = handle
+            .join()
+            .map_err(|_| Error::Capture("encoder thread panicked".into()))?;
+        match self.take_error() {
+            Some(e) => Err(e),
+            None => Ok(w.0),
+        }
+    }
+}
+
+impl Drop for WriterPump {
+    fn drop(&mut self) {
+        self.tx = None;
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
 /// A live WGC capture of one source.
 struct Live {
     item: GraphicsCaptureItem,
@@ -671,7 +803,7 @@ impl Shared {
             && keepalive_due(w.last_time(), pos)
         {
             let dur = w.config().frame_hns();
-            w.write_texture(&tex, pos, dur)?;
+            w.write_texture(&tex, pos, dur, false)?;
         }
         Ok(())
     }
@@ -840,7 +972,7 @@ fn run_owner(
             .then(|| new_texture(&device, width, height))
             .transpose()?;
         let mut shared = Shared {
-            writer: Some(writer),
+            writer: Some(WriterPump::new(writer)?),
             device: device.clone(),
             context,
             last_tex: None,
