@@ -33,6 +33,24 @@ pub struct Live {
     auto_stopped: Option<Value>,
 }
 
+/// End the recording if it is past its limit or has hit a fault; keep the result for the client.
+fn enforce(session: &mut Option<(RecordingSession, Instant, Duration)>, auto: &mut Option<Value>) {
+    let Some((s, started, max)) = session else {
+        return;
+    };
+    let fault = s.health().error.map(|e| e.message);
+    let Some(reason) = stop_reason(started.elapsed(), *max, fault) else {
+        return;
+    };
+    let (mut s, _, _) = session.take().expect("checked above");
+    let mut done = match Live::finish(&mut s) {
+        Ok(v) => v,
+        Err(e) => json!({ "error": e }),
+    };
+    done["reason"] = json!(reason);
+    *auto = Some(done);
+}
+
 impl Live {
     fn finish(session: &mut RecordingSession) -> Result<Value, String> {
         let r = session.stop().map_err(|e| e.to_string())?;
@@ -101,20 +119,7 @@ impl Backend for Live {
     }
 
     fn tick(&mut self) {
-        let Some((session, started, max)) = &mut self.session else {
-            return;
-        };
-        let fault = session.health().error.map(|e| e.message);
-        let Some(reason) = stop_reason(started.elapsed(), *max, fault) else {
-            return;
-        };
-        let (mut session, _, _) = self.session.take().expect("checked above");
-        let mut done = match Self::finish(&mut session) {
-            Ok(v) => v,
-            Err(e) => json!({ "error": e }),
-        };
-        done["reason"] = json!(reason);
-        self.auto_stopped = Some(done);
+        enforce(&mut self.session, &mut self.auto_stopped);
     }
 
     fn shutdown(&mut self) {
@@ -144,12 +149,19 @@ impl Backend for Live {
             preset.fps = f.clamp(1, 120) as u32;
         }
         let cancel = AtomicBool::new(false);
+        let mut last_check = Instant::now();
         let r = export_with(
             project_dir,
             &ExportRequest::Output(preset),
             out,
             &cancel,
-            |_, _| {},
+            // A long export must not hide a recording that is past its limit or low on disk.
+            |_, _| {
+                if last_check.elapsed() >= Duration::from_secs(1) {
+                    enforce(&mut self.session, &mut self.auto_stopped);
+                    last_check = Instant::now();
+                }
+            },
         )
         .map_err(|e| e.to_string())?;
         Ok(json!({ "outPath": r.out_path, "bytes": r.bytes }))

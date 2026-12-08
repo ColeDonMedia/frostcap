@@ -18,8 +18,9 @@ const MAX_LINE: usize = 8 * 1024 * 1024;
 fn main() {
     use lines::{LineRead, read_capped_line};
     use std::io::Write;
-    use std::sync::mpsc::{RecvTimeoutError, channel};
+    use std::sync::mpsc::{RecvTimeoutError, sync_channel};
     use std::time::Duration;
+    use std::time::Instant;
 
     let root = std::env::var_os("FROSTCAP_MCP_ROOT")
         .map(std::path::PathBuf::from)
@@ -32,7 +33,7 @@ fn main() {
     server.policy = server::Policy::from_env();
 
     // Reading on its own thread lets the loop below enforce recording limits while idle.
-    let (tx, rx) = channel();
+    let (tx, rx) = sync_channel(1); // bounded: a flood backs up into the pipe
     std::thread::spawn(move || {
         let mut stdin = std::io::stdin().lock();
         while let Ok(Some(read)) = read_capped_line(&mut stdin, MAX_LINE) {
@@ -43,7 +44,13 @@ fn main() {
     });
 
     let mut out = std::io::stdout().lock();
+    let mut last_tick = Instant::now();
     loop {
+        // Limits are checked at least once a second even while requests keep arriving.
+        if last_tick.elapsed() >= Duration::from_secs(1) {
+            server::Backend::tick(&mut server.backend);
+            last_tick = Instant::now();
+        }
         let reply = match rx.recv_timeout(Duration::from_secs(1)) {
             Ok(LineRead::Line(line)) if line.trim().is_empty() => continue,
             Ok(LineRead::Line(line)) => server.handle_line(&line),
@@ -52,10 +59,7 @@ fn main() {
                 -32700,
                 "request too large",
             )),
-            Err(RecvTimeoutError::Timeout) => {
-                server::Backend::tick(&mut server.backend);
-                continue;
-            }
+            Err(RecvTimeoutError::Timeout) => continue,
             Err(RecvTimeoutError::Disconnected) => break,
         };
         if let Some(reply) = reply

@@ -263,7 +263,7 @@ impl<B: Backend> Server<B> {
                 "format {f:?} does not match the .{e} extension of out"
             ));
         }
-        let in_project = out.ancestors().any(|p| {
+        let in_project = resolve_existing(&out).ancestors().any(|p| {
             p.extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("frostcap"))
         });
@@ -320,6 +320,21 @@ pub fn inside_root(root: &Path, p: &str) -> Result<PathBuf, String> {
     };
     if !full.starts_with(root) {
         return Err(format!("path must be inside {}", root.display()));
+    }
+    // Windows ignores a trailing dot or space, treats `:` as a stream and `NAME~1` as an
+    // alias of a long name, so a spelling that passes a name check can name another folder.
+    let rel = full.strip_prefix(root).unwrap_or(&full);
+    for c in rel.components() {
+        if let Component::Normal(n) = c {
+            let n = n.to_string_lossy();
+            let alias = n
+                .as_bytes()
+                .windows(2)
+                .any(|w| w[0] == b'~' && w[1].is_ascii_digit());
+            if n.ends_with(['.', ' ']) || n.contains(':') || alias {
+                return Err(format!("path segment {n:?} is not allowed"));
+            }
+        }
     }
     let real_root = resolve_existing(root);
     if !resolve_existing(&full).starts_with(&real_root) {
@@ -642,6 +657,33 @@ mod tests {
             json!({"projectDir":"A.frostcap","out":"Exports/keep.mp4","overwrite":true}),
         );
         assert_ne!(r["result"]["isError"], true, "{r}");
+    }
+
+    #[test]
+    fn windows_path_aliases_cannot_reach_a_project_folder() {
+        let mut s = server();
+        std::fs::create_dir_all(s.root.join("A.frostcap")).unwrap();
+        std::fs::create_dir_all(s.root.join("Recording 2026.frostcap")).unwrap();
+        for out in [
+            "Recording 2026.frostcap./screen.mp4",
+            "Recording 2026.frostcap /screen.mp4",
+            "RECORD~1.FRO/screen.mp4",
+            "Exports/x.mp4:stream",
+            "Exports/ads.frostcap::$INDEX_ALLOCATION/x.mp4",
+        ] {
+            let r = tool(
+                &mut s,
+                "export",
+                json!({"projectDir":"A.frostcap","out":out,"overwrite":true}),
+            );
+            assert_eq!(r["result"]["isError"], true, "{out}");
+        }
+        assert!(s.backend.exported.is_empty());
+        assert!(inside_root(&s.root, "Recording 2026.frostcap.").is_err());
+        assert!(
+            inside_root(&s.root, "my~notes/x").is_ok(),
+            "only 8.3 aliases (~digit) are refused"
+        );
     }
 
     #[test]
