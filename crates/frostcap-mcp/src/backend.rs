@@ -1,6 +1,7 @@
 //! The real capture and export backend (Windows only).
 
 use crate::server::Backend;
+use frostcap_core::input::KeyCapture;
 use frostcap_core::recorder::{RecordOptions, RecordingSession, new_project_dir};
 use frostcap_core::sources::{CaptureSource, list_sources};
 use frostcap_export::{ExportRequest, OutputFormat, OutputPreset, export_with};
@@ -54,8 +55,14 @@ fn enforce(session: &mut Option<(RecordingSession, Instant, Duration)>, auto: &m
 impl Live {
     fn finish(session: &mut RecordingSession) -> Result<Value, String> {
         let r = session.stop().map_err(|e| e.to_string())?;
+        let mut warnings = r.warnings.clone();
+        if let Err(e) = scrub_saved_keys(&r.project_dir) {
+            warnings.push(format!(
+                "could not remove key names from the saved project: {e}"
+            ));
+        }
         Ok(
-            json!({ "projectDir": r.project_dir, "durationMs": r.duration_ms, "frames": r.frames, "warnings": r.warnings }),
+            json!({ "projectDir": r.project_dir, "durationMs": r.duration_ms, "frames": r.frames, "warnings": warnings }),
         )
     }
 }
@@ -79,6 +86,7 @@ impl Backend for Live {
         opts.mic = a["mic"].as_bool().unwrap_or(false);
         opts.system_audio = a["systemAudio"].as_bool().unwrap_or(false);
         opts.cursor = a["cursor"].as_bool().unwrap_or(false);
+        opts.keys = key_capture(a);
         let max = a["maxSeconds"]
             .as_u64()
             .unwrap_or(DEFAULT_MAX_SECONDS)
@@ -168,6 +176,34 @@ impl Backend for Live {
     }
 }
 
+/// Keep only when keys were pressed: typing zoom needs the timing, and a saved key name
+/// could be part of a password typed during the recording.
+fn scrub_keys(keys: &mut [frostcap_project::KeyEvent]) {
+    for k in keys {
+        k.vk = 0;
+        k.label.clear();
+        k.modifiers = frostcap_project::Modifiers::default();
+    }
+}
+
+fn scrub_saved_keys(dir: &Path) -> Result<(), String> {
+    let mut p = frostcap_project::Project::load(dir).map_err(|e| e.to_string())?;
+    if p.tracks.keys.is_empty() {
+        return Ok(());
+    }
+    scrub_keys(&mut p.tracks.keys);
+    p.save(dir).map_err(|e| e.to_string())
+}
+
+/// Key-down timing (no text) is what lets auto-zoom follow typing; on unless `typing:false`.
+fn key_capture(a: &Value) -> KeyCapture {
+    if a["typing"].as_bool().unwrap_or(true) {
+        KeyCapture::All
+    } else {
+        KeyCapture::Off
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,5 +225,41 @@ mod tests {
     fn a_capture_fault_ends_it_at_once_and_is_named() {
         let r = stop_reason(Duration::from_secs(1), MAX, Some("disk is full".into())).unwrap();
         assert!(r.contains("disk is full"), "{r}");
+    }
+
+    #[test]
+    fn typing_is_followed_by_default_and_can_be_turned_off() {
+        use frostcap_core::input::KeyCapture;
+        assert_eq!(key_capture(&json!({})), KeyCapture::All);
+        assert_eq!(key_capture(&json!({"typing": true})), KeyCapture::All);
+        assert_eq!(key_capture(&json!({"typing": false})), KeyCapture::Off);
+    }
+
+    #[test]
+    fn scrubbed_keys_keep_their_timing_but_not_which_key_was_pressed() {
+        use frostcap_project::{KeyEvent, Modifiers};
+        let mut keys = vec![
+            KeyEvent {
+                t_ms: 100,
+                vk: 0x50,
+                label: "P".into(),
+                modifiers: Modifiers::default(),
+            },
+            KeyEvent {
+                t_ms: 250,
+                vk: 0x0D,
+                label: "Enter".into(),
+                modifiers: Modifiers {
+                    ctrl: true,
+                    ..Default::default()
+                },
+            },
+        ];
+        scrub_keys(&mut keys);
+        assert_eq!(keys.iter().map(|k| k.t_ms).collect::<Vec<_>>(), [100, 250]);
+        assert!(
+            keys.iter()
+                .all(|k| k.vk == 0 && k.label.is_empty() && k.modifiers == Modifiers::default())
+        );
     }
 }
