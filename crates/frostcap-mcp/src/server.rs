@@ -14,16 +14,58 @@ pub trait Backend {
     fn stop_recording(&mut self) -> Result<Value, String>;
     fn recording_status(&mut self) -> Value;
     fn export(&mut self, project_dir: &Path, out: &Path, args: &Value) -> Result<Value, String>;
+    /// Called about once a second while idle (time limits, health checks).
+    fn tick(&mut self) {}
+    /// Called when the client goes away; finish any recording in progress.
+    fn shutdown(&mut self) {}
 }
+
+/// What the machine's owner has allowed an MCP client to reach (env vars, off by default).
+#[derive(Default, Clone, Copy)]
+pub struct Policy {
+    /// `FROSTCAP_MCP_ALLOW_AUDIO=1`: let the client record the microphone / system audio.
+    pub allow_audio: bool,
+    /// `FROSTCAP_MCP_WINDOW_TITLES=1`: show window titles in `list_sources`.
+    pub window_titles: bool,
+}
+
+impl Policy {
+    pub fn from_env() -> Self {
+        let on = |k: &str| std::env::var(k).is_ok_and(|v| v == "1");
+        Self {
+            allow_audio: on("FROSTCAP_MCP_ALLOW_AUDIO"),
+            window_titles: on("FROSTCAP_MCP_WINDOW_TITLES"),
+        }
+    }
+}
+
+const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
+const TOOL_NAMES: [&str; 10] = [
+    "list_sources",
+    "start_recording",
+    "stop_recording",
+    "recording_status",
+    "get_project",
+    "auto_zoom",
+    "add_caption",
+    "cut",
+    "add_zoom",
+    "export",
+];
 
 pub struct Server<B: Backend> {
     pub backend: B,
     pub root: PathBuf,
+    pub policy: Policy,
 }
 
 impl<B: Backend> Server<B> {
     pub fn new(backend: B, root: PathBuf) -> Self {
-        Self { backend, root }
+        Self {
+            backend,
+            root,
+            policy: Policy::default(),
+        }
     }
 
     /// Handle one input line; `None` for notifications (no reply).
@@ -32,39 +74,60 @@ impl<B: Backend> Server<B> {
             Ok(v) => v,
             Err(_) => return Some(error(Value::Null, -32700, "parse error")),
         };
-        let id = req.get("id").cloned();
-        let method = req.get("method").and_then(Value::as_str).unwrap_or("");
+        if !req.is_object() {
+            return Some(error(Value::Null, -32600, "invalid request"));
+        }
+        let id = match req.get("id") {
+            None => None,
+            Some(v) if v.is_string() || v.is_number() => Some(v.clone()),
+            Some(_) => return Some(error(Value::Null, -32600, "invalid request id")),
+        };
+        let method = match req.get("method") {
+            Some(Value::String(m)) => m.as_str(),
+            // A request without a usable method is invalid; with no id there is nobody to tell.
+            _ => return id.map(|id| error(id, -32600, "invalid request: method is required")),
+        };
         let id = id?; // no id: a notification, no reply
         let reply = match method {
-            "initialize" => Ok(json!({
-                "protocolVersion": req["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
-                "capabilities": { "tools": {} },
-                "serverInfo": { "name": "frostcap-mcp", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": "Frostcap screen recorder and editor. Record with start_recording, drive the target app with your own tools, then stop_recording, edit (auto_zoom, add_caption, cut, add_zoom) and export. Files stay under the Frostcap folder."
-            })),
+            "initialize" => {
+                let want = req["params"]["protocolVersion"].as_str().unwrap_or("");
+                let version = PROTOCOL_VERSIONS
+                    .iter()
+                    .find(|v| **v == want)
+                    .unwrap_or(&PROTOCOL_VERSIONS[0]);
+                Ok(json!({
+                    "protocolVersion": version,
+                    "capabilities": { "tools": {} },
+                    "serverInfo": { "name": "frostcap-mcp", "version": env!("CARGO_PKG_VERSION") },
+                    "instructions": "Frostcap screen recorder and editor. Record with start_recording, drive the target app with your own tools, then stop_recording, edit (auto_zoom, add_caption, cut, add_zoom) and export. Files stay under the Frostcap folder."
+                }))
+            }
             "ping" => Ok(json!({})),
             "tools/list" => Ok(json!({ "tools": tool_defs() })),
-            "tools/call" => Ok(self.call_tool(&req["params"])),
-            _ => Err((-32601, "method not found")),
+            "tools/call" => self.call_tool(&req["params"]),
+            _ => Err((-32601, "method not found".to_owned())),
         };
         Some(match reply {
             Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string(),
-            Err((code, msg)) => error(id, code, msg),
+            Err((code, msg)) => error(id, code, &msg),
         })
     }
 
-    fn call_tool(&mut self, params: &Value) -> Value {
+    fn call_tool(&mut self, params: &Value) -> Result<Value, (i32, String)> {
         let name = params["name"].as_str().unwrap_or("");
+        if !TOOL_NAMES.contains(&name) {
+            return Err((-32602, format!("unknown tool {name:?}")));
+        }
         let args = params
             .get("arguments")
             .cloned()
             .unwrap_or_else(|| json!({}));
-        match self.run_tool(name, &args) {
+        Ok(match self.run_tool(name, &args) {
             Ok(v) => {
                 json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&v).unwrap_or_default() }] })
             }
             Err(e) => json!({ "isError": true, "content": [{ "type": "text", "text": e }] }),
-        }
+        })
     }
 
     fn project_dir(&self, args: &Value) -> Result<PathBuf, String> {
@@ -97,8 +160,23 @@ impl<B: Backend> Server<B> {
         };
         let flt = |k: &str, d: f64| a[k].as_f64().unwrap_or(d);
         match name {
-            "list_sources" => self.backend.list_sources(),
-            "start_recording" => self.backend.start_recording(&self.root.clone(), a),
+            "list_sources" => {
+                let list = self.backend.list_sources()?;
+                Ok(if self.policy.window_titles {
+                    list
+                } else {
+                    redact_titles(list)
+                })
+            }
+            "start_recording" => {
+                let wants = |k: &str| a[k].as_bool().unwrap_or(false);
+                if (wants("mic") || wants("systemAudio")) && !self.policy.allow_audio {
+                    return Err("audio capture is off. The machine's owner must set \
+                        FROSTCAP_MCP_ALLOW_AUDIO=1 for the connector to record the microphone or system audio"
+                        .into());
+                }
+                self.backend.start_recording(&self.root.clone(), a)
+            }
             "stop_recording" => self.backend.stop_recording(),
             "recording_status" => Ok(self.backend.recording_status()),
             "get_project" => {
@@ -140,30 +218,96 @@ impl<B: Backend> Server<B> {
             }
             "export" => {
                 let dir = self.project_dir(a)?;
-                let stem = dir.file_stem().and_then(|s| s.to_str()).unwrap_or("export");
-                let ext = a["format"].as_str().unwrap_or("mp4");
-                if ext != "mp4" && ext != "gif" {
-                    return Err("format must be mp4 or gif".into());
-                }
-                let out = match a["out"].as_str() {
-                    Some(o) => inside_root(&self.root, o)?,
-                    None => self.root.join("Exports").join(format!("{stem}.{ext}")),
-                };
-                if out.extension().is_none_or(|e| e != "mp4" && e != "gif") {
-                    return Err("out must end in .mp4 or .gif".into());
-                }
+                let out = self.export_target(&dir, a)?;
                 self.backend.export(&dir, &out, a)
             }
             other => Err(format!("unknown tool {other:?}")),
         }
     }
+
+    /// Where an export goes: inside the root, never inside a project folder, never over
+    /// an existing file unless asked, and the extension (case-insensitive) is the format.
+    fn export_target(&self, dir: &Path, a: &Value) -> Result<PathBuf, String> {
+        let format = a["format"].as_str();
+        if let Some(f) = format
+            && f != "mp4"
+            && f != "gif"
+        {
+            return Err("format must be mp4 or gif".into());
+        }
+        let Some(o) = a["out"].as_str() else {
+            let stem = dir.file_stem().and_then(|s| s.to_str()).unwrap_or("export");
+            let ext = format.unwrap_or("mp4");
+            let exports = self.root.join("Exports");
+            let mut out = exports.join(format!("{stem}.{ext}"));
+            let mut n = 2;
+            while out.exists() {
+                out = exports.join(format!("{stem} ({n}).{ext}"));
+                n += 1;
+            }
+            return inside_root(&self.root, &out.to_string_lossy());
+        };
+        let out = inside_root(&self.root, o)?;
+        let ext = out
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase);
+        match ext.as_deref() {
+            Some("mp4" | "gif") => {}
+            _ => return Err("out must end in .mp4 or .gif".into()),
+        }
+        if let (Some(f), Some(e)) = (format, ext.as_deref())
+            && f != e
+        {
+            return Err(format!(
+                "format {f:?} does not match the .{e} extension of out"
+            ));
+        }
+        let in_project = out.ancestors().any(|p| {
+            p.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("frostcap"))
+        });
+        if in_project {
+            return Err("out may not be inside a .frostcap project folder".into());
+        }
+        if out.exists() && a["overwrite"].as_bool() != Some(true) {
+            return Err(format!(
+                "{} already exists; pass overwrite:true to replace it or choose another name",
+                out.display()
+            ));
+        }
+        Ok(out)
+    }
 }
 
-fn error(id: Value, code: i32, msg: &str) -> String {
+/// Hide window titles (they can hold mail subjects, document names, URLs).
+pub fn redact_titles(mut v: Value) -> Value {
+    fn walk(v: &mut Value, hide_name: bool) {
+        match v {
+            Value::Object(m) => {
+                let is_window = m.get("kind").and_then(Value::as_str) == Some("window");
+                for (k, child) in m.iter_mut() {
+                    if k == "title" || (k == "name" && (hide_name || is_window)) {
+                        *child = Value::String("(hidden)".into());
+                    } else {
+                        walk(child, false);
+                    }
+                }
+            }
+            Value::Array(a) => a.iter_mut().for_each(|c| walk(c, false)),
+            _ => {}
+        }
+    }
+    walk(&mut v, false);
+    v
+}
+
+pub fn error(id: Value, code: i32, msg: &str) -> String {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": msg } }).to_string()
 }
 
-/// Keep a client-supplied path inside `root`: no `..`, no other drive.
+/// Keep a client-supplied path inside `root`: no `..`, no other drive, and no escaping
+/// through a junction or symlink (the deepest existing part is resolved and re-checked).
 pub fn inside_root(root: &Path, p: &str) -> Result<PathBuf, String> {
     let path = Path::new(p);
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
@@ -177,7 +321,29 @@ pub fn inside_root(root: &Path, p: &str) -> Result<PathBuf, String> {
     if !full.starts_with(root) {
         return Err(format!("path must be inside {}", root.display()));
     }
+    let real_root = resolve_existing(root);
+    if !resolve_existing(&full).starts_with(&real_root) {
+        return Err(format!("path must be inside {}", root.display()));
+    }
     Ok(full)
+}
+
+/// Canonicalize the deepest ancestor that exists and re-append the rest.
+fn resolve_existing(p: &Path) -> PathBuf {
+    let mut rest = Vec::new();
+    let mut cur = p;
+    loop {
+        if let Ok(real) = cur.canonicalize() {
+            return rest.iter().rev().fold(real, |acc, c| acc.join(c));
+        }
+        match (cur.parent(), cur.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name.to_owned());
+                cur = parent;
+            }
+            _ => return p.to_path_buf(),
+        }
+    }
 }
 
 fn tool_defs() -> Value {
@@ -188,7 +354,7 @@ fn tool_defs() -> Value {
         { "name": "start_recording", "description": "Start recording. Returns the project folder. Only one recording at a time.", "inputSchema": obj(json!({
             "source": { "type": "string", "description": "Source id from list_sources (default primary)" },
             "fps": { "type": "integer", "description": "Frames per second (default 60)" },
-            "mic": { "type": "boolean" }, "systemAudio": { "type": "boolean" }, "cursor": { "type": "boolean", "description": "Bake the cursor into the video" }
+            "mic": { "type": "boolean", "description": "Needs the owner to set FROSTCAP_MCP_ALLOW_AUDIO=1" }, "systemAudio": { "type": "boolean", "description": "Needs the owner to set FROSTCAP_MCP_ALLOW_AUDIO=1" }, "maxSeconds": { "type": "integer", "description": "Auto-stop after this many seconds (default 1800, max 7200)" }, "cursor": { "type": "boolean", "description": "Bake the cursor into the video" }
         }), &[]) },
         { "name": "stop_recording", "description": "Stop the current recording and return the project folder, duration and warnings.", "inputSchema": obj(json!({}), &[]) },
         { "name": "recording_status", "description": "Whether a recording is running and for how long.", "inputSchema": obj(json!({}), &[]) },
@@ -197,7 +363,7 @@ fn tool_defs() -> Value {
         { "name": "add_caption", "description": "Add an on-screen caption between two times.", "inputSchema": obj(json!({ "projectDir": dir, "startMs": { "type": "integer" }, "endMs": { "type": "integer" }, "text": { "type": "string" } }), &["projectDir", "startMs", "endMs", "text"]) },
         { "name": "cut", "description": "Remove a time range from the output.", "inputSchema": obj(json!({ "projectDir": dir, "startMs": { "type": "integer" }, "endMs": { "type": "integer" } }), &["projectDir", "startMs", "endMs"]) },
         { "name": "add_zoom", "description": "Zoom into a point (x, y are 0..1 across the screen) between two times.", "inputSchema": obj(json!({ "projectDir": dir, "startMs": { "type": "integer" }, "endMs": { "type": "integer" }, "x": { "type": "number" }, "y": { "type": "number" }, "scale": { "type": "number", "description": "1 to 8, default 2" } }), &["projectDir", "startMs", "endMs"]) },
-        { "name": "export", "description": "Render the edited video to mp4 or gif under the Frostcap folder.", "inputSchema": obj(json!({ "projectDir": dir, "format": { "type": "string", "enum": ["mp4", "gif"] }, "out": { "type": "string", "description": "Output path inside the Frostcap folder (default Exports/<name>.<format>)" }, "width": { "type": "integer" }, "height": { "type": "integer" }, "fps": { "type": "integer" } }), &["projectDir"]) }
+        { "name": "export", "description": "Render the edited video to mp4 or gif under the Frostcap folder.", "inputSchema": obj(json!({ "projectDir": dir, "format": { "type": "string", "enum": ["mp4", "gif"] }, "out": { "type": "string", "description": "Output path inside the Frostcap folder (default Exports/<name>.<format>)" }, "overwrite": { "type": "boolean", "description": "Replace an existing output file (default false)" }, "width": { "type": "integer" }, "height": { "type": "integer" }, "fps": { "type": "integer" } }), &["projectDir"]) }
     ])
 }
 
@@ -231,7 +397,12 @@ mod tests {
     }
 
     fn root() -> PathBuf {
-        let r = std::env::temp_dir().join(format!("frostcap-mcp-test-{}", std::process::id()));
+        let base = std::env::var_os("CARGO_TARGET_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"));
+        let r = base
+            .join("test-tmp")
+            .join(format!("frostcap-mcp-test-{}", std::process::id()));
         std::fs::create_dir_all(&r).unwrap();
         r
     }
@@ -307,10 +478,13 @@ mod tests {
     }
 
     #[test]
-    fn unknown_tool_and_backend_errors_are_tool_errors() {
+    fn backend_errors_are_tool_errors_and_unknown_tools_are_protocol_errors() {
         let mut s = server();
         let r = tool(&mut s, "nope", json!({}));
-        assert_eq!(r["result"]["isError"], true);
+        assert_eq!(
+            r["error"]["code"], -32602,
+            "unknown tool is a protocol error"
+        );
         let r = tool(&mut s, "stop_recording", json!({}));
         assert_eq!(r["result"]["isError"], true);
         assert!(
@@ -393,5 +567,165 @@ mod tests {
         );
         assert_ne!(r["result"]["isError"], true, "{r}");
         assert_eq!(s.backend.exported[0].1, s.root.join("Exports/x.mp4"));
+    }
+
+    #[test]
+    fn malformed_requests_get_invalid_request() {
+        let mut s = server();
+        for line in [
+            "[1,2]",
+            "42",
+            "\"x\"",
+            "null",
+            r#"{"jsonrpc":"2.0","id":4}"#,
+            r#"{"jsonrpc":"2.0","id":5,"method":7}"#,
+            r#"{"jsonrpc":"2.0","id":{"a":1},"method":"ping"}"#,
+        ] {
+            let r = call(&mut s, line);
+            assert_eq!(r["error"]["code"], -32600, "{line}");
+        }
+        // No id and no method: nothing to answer.
+        assert!(s.handle_line(r#"{"jsonrpc":"2.0"}"#).is_none());
+    }
+
+    #[test]
+    fn initialize_negotiates_a_supported_protocol_version() {
+        let mut s = server();
+        let ver = |s: &mut Server<Fake>, v: &str| {
+            let line = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":v}});
+            call(s, &line.to_string())["result"]["protocolVersion"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(ver(&mut s, "2024-11-05"), "2024-11-05");
+        assert_eq!(ver(&mut s, "2025-06-18"), "2025-06-18");
+        assert_eq!(
+            ver(&mut s, "2099-01-01"),
+            "2025-06-18",
+            "unknown: offer ours"
+        );
+    }
+
+    #[test]
+    fn export_refuses_project_folders_and_existing_files() {
+        let mut s = server();
+        for d in ["A.frostcap", "B.frostcap"] {
+            std::fs::create_dir_all(s.root.join(d)).unwrap();
+        }
+        // Another project's recording must never be overwritten.
+        for out in [
+            "B.frostcap/screen.mp4",
+            "Exports/b.FROSTCAP/x.mp4",
+            "A.frostcap/sub/x.gif",
+        ] {
+            let r = tool(
+                &mut s,
+                "export",
+                json!({"projectDir":"A.frostcap","out":out}),
+            );
+            assert_eq!(r["result"]["isError"], true, "{out}");
+        }
+        assert!(s.backend.exported.is_empty());
+        // An existing file is kept unless overwrite is asked for.
+        std::fs::create_dir_all(s.root.join("Exports")).unwrap();
+        std::fs::write(s.root.join("Exports/keep.mp4"), b"x").unwrap();
+        let r = tool(
+            &mut s,
+            "export",
+            json!({"projectDir":"A.frostcap","out":"Exports/keep.mp4"}),
+        );
+        assert_eq!(r["result"]["isError"], true);
+        let r = tool(
+            &mut s,
+            "export",
+            json!({"projectDir":"A.frostcap","out":"Exports/keep.mp4","overwrite":true}),
+        );
+        assert_ne!(r["result"]["isError"], true, "{r}");
+    }
+
+    #[test]
+    fn default_export_name_never_collides() {
+        let mut s = server();
+        std::fs::create_dir_all(s.root.join("C.frostcap")).unwrap();
+        std::fs::create_dir_all(s.root.join("Exports")).unwrap();
+        std::fs::write(s.root.join("Exports/C.mp4"), b"x").unwrap();
+        let r = tool(&mut s, "export", json!({"projectDir":"C.frostcap"}));
+        assert_ne!(r["result"]["isError"], true, "{r}");
+        assert_eq!(s.backend.exported[0].1, s.root.join("Exports/C (2).mp4"));
+    }
+
+    #[test]
+    fn export_format_and_extension_must_agree() {
+        let mut s = server();
+        std::fs::create_dir_all(s.root.join("F.frostcap")).unwrap();
+        let r = tool(
+            &mut s,
+            "export",
+            json!({"projectDir":"F.frostcap","out":"Exports/f.mp4","format":"gif"}),
+        );
+        assert_eq!(r["result"]["isError"], true);
+        // The extension decides when no format is given, in any case.
+        let r = tool(
+            &mut s,
+            "export",
+            json!({"projectDir":"F.frostcap","out":"Exports/g.GIF"}),
+        );
+        assert_ne!(r["result"]["isError"], true, "{r}");
+    }
+
+    #[test]
+    fn audio_capture_needs_the_owner_to_allow_it() {
+        let mut s = server();
+        for k in ["mic", "systemAudio"] {
+            let r = tool(&mut s, "start_recording", json!({ k: true }));
+            assert_eq!(r["result"]["isError"], true, "{k}");
+        }
+        assert!(s.backend.started.is_empty());
+        let r = tool(&mut s, "start_recording", json!({"mic": false}));
+        assert_ne!(r["result"]["isError"], true, "{r}");
+        s.policy.allow_audio = true;
+        let r = tool(&mut s, "start_recording", json!({"mic": true}));
+        assert_ne!(r["result"]["isError"], true, "{r}");
+    }
+
+    #[test]
+    fn window_titles_are_hidden_unless_allowed() {
+        let list = json!({
+            "windows": [{ "hwnd": 5, "title": "Inbox - secret@mail", "processName": "chrome.exe" }],
+            "sources": [
+                { "id": "primary", "kind": "display", "name": "Display 1" },
+                { "id": "window:5", "kind": "window", "name": "Inbox - secret@mail",
+                  "source": { "kind": "window", "hwnd": 5, "title": "Inbox - secret@mail" } }
+            ]
+        });
+        let hidden = redact_titles(list.clone()).to_string();
+        assert!(!hidden.contains("secret@mail"), "{hidden}");
+        assert!(hidden.contains("window:5") && hidden.contains("chrome.exe"));
+        assert!(hidden.contains("Display 1"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_junction_cannot_lead_out_of_the_root() {
+        let root = root();
+        let outside = root
+            .parent()
+            .unwrap()
+            .join(format!("outside-{}", std::process::id()));
+        std::fs::create_dir_all(&outside).unwrap();
+        let link = root.join("J");
+        let _ = std::fs::remove_dir(&link);
+        let st = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(link.to_string_lossy().replace('/', "\\"))
+            .arg(outside.to_string_lossy().replace('/', "\\"))
+            .output()
+            .unwrap();
+        assert!(st.status.success(), "{st:?}");
+        assert!(inside_root(&root, "J/x.frostcap").is_err());
+        assert!(inside_root(&root, "J").is_err());
+        assert!(inside_root(&root, "fine/x.frostcap").is_ok());
+        let _ = std::fs::remove_dir(&link);
     }
 }

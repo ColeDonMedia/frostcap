@@ -7,11 +7,39 @@ use frostcap_export::{ExportRequest, OutputFormat, OutputPreset, export_with};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+const DEFAULT_MAX_SECONDS: u64 = 1800;
+const LIMIT_MAX_SECONDS: u64 = 7200;
+
+/// Why a recording should be ended now, if it should: a fatal capture fault (disk full,
+/// source gone, encoder failure) or the time limit the client set when it started.
+fn stop_reason(elapsed: Duration, max: Duration, fault: Option<String>) -> Option<String> {
+    if let Some(f) = fault {
+        return Some(format!("stopped automatically: {f}"));
+    }
+    (elapsed >= max).then(|| {
+        format!(
+            "stopped automatically: reached the {} s time limit",
+            max.as_secs()
+        )
+    })
+}
 
 #[derive(Default)]
 pub struct Live {
-    session: Option<(RecordingSession, Instant)>,
+    session: Option<(RecordingSession, Instant, Duration)>,
+    /// Result of an automatic stop, handed to the client's next stop/status call.
+    auto_stopped: Option<Value>,
+}
+
+impl Live {
+    fn finish(session: &mut RecordingSession) -> Result<Value, String> {
+        let r = session.stop().map_err(|e| e.to_string())?;
+        Ok(
+            json!({ "projectDir": r.project_dir, "durationMs": r.duration_ms, "frames": r.frames, "warnings": r.warnings }),
+        )
+    }
 }
 
 impl Backend for Live {
@@ -33,26 +61,65 @@ impl Backend for Live {
         opts.mic = a["mic"].as_bool().unwrap_or(false);
         opts.system_audio = a["systemAudio"].as_bool().unwrap_or(false);
         opts.cursor = a["cursor"].as_bool().unwrap_or(false);
+        let max = a["maxSeconds"]
+            .as_u64()
+            .unwrap_or(DEFAULT_MAX_SECONDS)
+            .clamp(1, LIMIT_MAX_SECONDS);
         let dir = new_project_dir(root).map_err(|e| e.to_string())?;
-        let session = RecordingSession::start(opts, &dir).map_err(|e| e.to_string())?;
-        self.session = Some((session, Instant::now()));
-        Ok(json!({ "projectDir": dir, "recording": true }))
+        let session = match RecordingSession::start(opts, &dir) {
+            Ok(s) => s,
+            Err(e) => {
+                frostcap_core::recorder::remove_session_files(&dir);
+                return Err(e.to_string());
+            }
+        };
+        self.auto_stopped = None;
+        self.session = Some((session, Instant::now(), Duration::from_secs(max)));
+        Ok(json!({ "projectDir": dir, "recording": true, "maxSeconds": max }))
     }
 
     fn stop_recording(&mut self) -> Result<Value, String> {
-        let (mut session, _) = self.session.take().ok_or("not recording")?;
-        let r = session.stop().map_err(|e| e.to_string())?;
-        Ok(
-            json!({ "projectDir": r.project_dir, "durationMs": r.duration_ms, "frames": r.frames, "warnings": r.warnings }),
-        )
+        match self.session.take() {
+            Some((mut session, _, _)) => Self::finish(&mut session),
+            None => self
+                .auto_stopped
+                .take()
+                .ok_or_else(|| "not recording".to_owned()),
+        }
     }
 
     fn recording_status(&mut self) -> Value {
-        match &self.session {
-            Some((_, t)) => {
-                json!({ "recording": true, "elapsedMs": t.elapsed().as_millis() as u64 })
-            }
-            None => json!({ "recording": false }),
+        match (&self.session, &self.auto_stopped) {
+            (Some((_, t, max)), _) => json!({
+                "recording": true,
+                "elapsedMs": t.elapsed().as_millis() as u64,
+                "maxSeconds": max.as_secs(),
+            }),
+            (None, Some(done)) => json!({ "recording": false, "autoStopped": done }),
+            (None, None) => json!({ "recording": false }),
+        }
+    }
+
+    fn tick(&mut self) {
+        let Some((session, started, max)) = &mut self.session else {
+            return;
+        };
+        let fault = session.health().error.map(|e| e.message);
+        let Some(reason) = stop_reason(started.elapsed(), *max, fault) else {
+            return;
+        };
+        let (mut session, _, _) = self.session.take().expect("checked above");
+        let mut done = match Self::finish(&mut session) {
+            Ok(v) => v,
+            Err(e) => json!({ "error": e }),
+        };
+        done["reason"] = json!(reason);
+        self.auto_stopped = Some(done);
+    }
+
+    fn shutdown(&mut self) {
+        if let Some((mut session, _, _)) = self.session.take() {
+            let _ = Self::finish(&mut session);
         }
     }
 
@@ -61,7 +128,10 @@ impl Backend for Live {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         let mut preset = OutputPreset::default();
-        if out.extension().is_some_and(|e| e == "gif") {
+        if out
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("gif"))
+        {
             preset.format = OutputFormat::Gif;
         }
         if let Some(w) = a["width"].as_u64() {
@@ -83,5 +153,29 @@ impl Backend for Live {
         )
         .map_err(|e| e.to_string())?;
         Ok(json!({ "outPath": r.out_path, "bytes": r.bytes }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MAX: Duration = Duration::from_secs(60);
+
+    #[test]
+    fn a_recording_inside_its_limit_with_no_fault_keeps_going() {
+        assert_eq!(stop_reason(Duration::from_secs(59), MAX, None), None);
+    }
+
+    #[test]
+    fn the_time_limit_ends_a_recording() {
+        let r = stop_reason(MAX, MAX, None).unwrap();
+        assert!(r.contains("60 s time limit"), "{r}");
+    }
+
+    #[test]
+    fn a_capture_fault_ends_it_at_once_and_is_named() {
+        let r = stop_reason(Duration::from_secs(1), MAX, Some("disk is full".into())).unwrap();
+        assert!(r.contains("disk is full"), "{r}");
     }
 }

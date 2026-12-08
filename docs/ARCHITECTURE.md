@@ -172,6 +172,11 @@ exports or delegates to `frostcap-render` (MF decode -> wgpu DX12 -> MF
 encode / GIF). The Tauri command adds the path policy, job ids,
 `export://progress` with stages, and `cancel_export`.
 
+## Decisions
+
+- **Encoder-thread pump.** The Windows Graphics Capture callback only queues frames (`WriterPump`, depth 8, drop-on-full); one encoder thread owns the `H264Writer`. Calling `WriteSample` from the callback deadlocked against the NVENC Media Foundation transform. Dropped frames stay marked dirty so the next tick resends them; a forced final snapshot waits for room.
+- **MCP connector hands desktop data to an AI client.** `frostcap-mcp` adds no AI and no network code, but whatever an MCP client asks for (screen video, window names, audio) goes to that client. So audio and window titles are off unless the machine's owner sets an environment variable, exports cannot overwrite files or enter project folders, paths are re-checked after resolving junctions, request lines are capped at 8 MiB, and a recording ends on a time limit or capture fault.
+
 ## Licences
 
 `cargo deny check` with a permissive allow-list (MIT, Apache-2.0, BSD, ISC,
