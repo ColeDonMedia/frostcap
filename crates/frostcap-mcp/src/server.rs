@@ -280,12 +280,14 @@ impl<B: Backend> Server<B> {
     }
 }
 
-/// Hide window titles (they can hold mail subjects, document names, URLs).
+/// Hide window titles (they can hold mail subjects, document names, URLs) and drop
+/// thumbnails (screenshots of every window).
 pub fn redact_titles(mut v: Value) -> Value {
     fn walk(v: &mut Value, hide_name: bool) {
         match v {
             Value::Object(m) => {
                 let is_window = m.get("kind").and_then(Value::as_str) == Some("window");
+                m.remove("thumbnail");
                 for (k, child) in m.iter_mut() {
                     if k == "title" || (k == "name" && (hide_name || is_window)) {
                         *child = Value::String("(hidden)".into());
@@ -745,6 +747,16 @@ mod tests {
         assert!(!hidden.contains("secret@mail"), "{hidden}");
         assert!(hidden.contains("window:5") && hidden.contains("chrome.exe"));
         assert!(hidden.contains("Display 1"));
+    }
+
+    #[test]
+    fn window_thumbnails_never_reach_the_client() {
+        let list = json!({ "sources": [
+            { "id": "window:5", "kind": "window", "name": "w", "thumbnail": "iVBORw0KGgo=" },
+            { "id": "primary", "kind": "display", "name": "Display 1", "thumbnail": "iVBORw0KGgo=" }
+        ] });
+        let hidden = redact_titles(list).to_string();
+        assert!(!hidden.contains("iVBORw0KGgo="), "{hidden}");
     }
 
     #[cfg(windows)]
