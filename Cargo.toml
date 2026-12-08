@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/frostcap-project", "crates/frostcap-core", "crates/frostcap-render", "crates/frostcap-export", "crates/option-ext-shim", "src-tauri"]
-default-members = ["crates/frostcap-project", "crates/frostcap-core", "crates/frostcap-render", "crates/frostcap-export", "crates/option-ext-shim", "src-tauri"]
+members = ["crates/frostcap-project", "crates/frostcap-core", "crates/frostcap-render", "crates/frostcap-export", "crates/frostcap-mcp", "crates/option-ext-shim", "src-tauri"]
+default-members = ["crates/frostcap-project", "crates/frostcap-core", "crates/frostcap-render", "crates/frostcap-export", "crates/frostcap-mcp", "crates/option-ext-shim", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

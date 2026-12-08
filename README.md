@@ -80,6 +80,20 @@
 
 <sub>Screenshots use the built-in demo data (the browser preview mode), so the preview shows a demo scene instead of a real recording.</sub>
 
+## Claude connector (MCP)
+
+`frostcap-mcp` is a small local program that lets an MCP client such as Claude Code or Claude Desktop record and edit with Frostcap. It is only a connector: it runs on your PC over stdio, adds no AI to Frostcap and makes no network requests.
+
+```powershell
+cargo build -p frostcap-mcp --release
+claude mcp add frostcap -- "C:\path\to\target\release\frostcap-mcp.exe"
+```
+
+Tools: `list_sources`, `start_recording`, `stop_recording`, `recording_status`, `get_project`, `auto_zoom`, `add_caption`, `cut`, `add_zoom`, `export` (MP4 or GIF).
+
+- Files stay under `%USERPROFILE%\Videos\Frostcap` (override with `FROSTCAP_MCP_ROOT`). Paths outside that folder, or containing `..`, are refused.
+- Frostcap does not click or type for you. For a prompt like "make a tutorial on signing in to WordPress", Claude drives the browser with its own tools while Frostcap records, then edits and exports.
+
 ## Privacy
 
 Frostcap works entirely on your computer.
@@ -196,6 +210,7 @@ crates/frostcap-project/ project.json types and validation (shared, serde only)
 crates/frostcap-core/    capture, audio, webcam, input metadata, recovery, auto-zoom, hotkeys (no UI)
 crates/frostcap-render/  export renderer: decode -> GPU compositor -> encode, GIF
 crates/frostcap-export/  export orchestration (validate, render or copy, atomic output)
+crates/frostcap-mcp/     MCP connector (stdio) so Claude can record and edit
 crates/option-ext-shim/  MIT replacement for the MPL-2.0 option-ext crate
 src-tauri/               Tauri 2 app shell (window, commands) -> frostcap.exe
 ui/                      React + TypeScript + Vite user interface

@@ -1002,6 +1002,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "frostcap-mcp"
+version = "0.1.0"
+dependencies = [
+ "frostcap-core",
+ "frostcap-export",
+ "frostcap-project",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "frostcap-project"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,19 @@
+[package]
+name = "frostcap-mcp"
+description = "Frostcap MCP server: lets an MCP client (e.g. Claude) record, edit and export through local stdio. No network."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "frostcap-mcp"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+frostcap-core.workspace = true
+frostcap-project.workspace = true
+frostcap-export.workspace = true
