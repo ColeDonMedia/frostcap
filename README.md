@@ -89,7 +89,7 @@ cargo build -p frostcap-mcp --release
 claude mcp add frostcap -- "C:\path\to\target\release\frostcap-mcp.exe"
 ```
 
-Tools: `list_sources`, `start_recording`, `stop_recording`, `recording_status`, `get_project`, `auto_zoom`, `add_caption`, `cut`, `add_zoom`, `export` (MP4 or GIF).
+Tools: `list_sources`, `start_recording`, `stop_recording`, `recording_status`, `get_project`, `auto_zoom`, `add_caption`, `add_annotation` (arrows, text, boxes, highlight, spotlight, blur), `cut`, `add_zoom`, `export` (MP4 or GIF).
 
 - Files stay under `%USERPROFILE%\Videos\Frostcap` (override with `FROSTCAP_MCP_ROOT`). Paths outside that folder, or containing `..`, are refused.
 - Clicks and typing: recordings track clicks and when keys are pressed, so `auto_zoom` follows both. Only the timing of key presses is kept; which keys were pressed is erased when the recording stops (so a typed password is never saved). Pass `typing: false` to `start_recording` to record no key timing.

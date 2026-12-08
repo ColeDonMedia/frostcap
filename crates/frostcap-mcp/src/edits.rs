@@ -1,7 +1,8 @@
 //! Pure edit operations on a [`Project`]; the MCP tools load, call one of these, and save.
 
 use frostcap_project::{
-    CaptionCue, Easing, NormPoint, Project, SegmentOrigin, TrimRange, ZoomSegment,
+    Annotation, AnnotationKind, CaptionCue, Easing, NormPoint, Project, SegmentOrigin, TrimRange,
+    ZoomSegment,
 };
 use serde_json::{Value, json};
 
@@ -80,6 +81,93 @@ pub fn add_zoom(
         origin: SegmentOrigin::Manual,
     });
     p.edits.zoom_segments.sort_by_key(|z| z.start_ms);
+    Ok(())
+}
+
+/// What the client asks for: a shape over the screen between two times. Geometry is
+/// 0..1 across the screen content.
+pub struct AnnotationSpec {
+    pub kind: String,
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub x2: f64,
+    pub y2: f64,
+    pub text: String,
+    pub color: Option<String>,
+}
+
+fn parse_hex(s: &str) -> Option<[u8; 4]> {
+    let h = s.strip_prefix('#')?;
+    if h.len() != 6 || !h.is_ascii() {
+        return None;
+    }
+    let b = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
+    Some([b(0)?, b(2)?, b(4)?, 255])
+}
+
+/// Add an arrow, text, box, highlight, spotlight or blur between two times.
+pub fn add_annotation(p: &mut Project, a: &AnnotationSpec) -> Result<(), String> {
+    check_range(p, a.start_ms, a.end_ms)?;
+    let kind = match a.kind.as_str() {
+        "arrow" => AnnotationKind::Arrow,
+        "text" => AnnotationKind::Text,
+        "rect" => AnnotationKind::Rect,
+        "ellipse" => AnnotationKind::Ellipse,
+        "highlight" => AnnotationKind::Highlight,
+        "spotlight" => AnnotationKind::Spotlight,
+        "blur" => AnnotationKind::Blur,
+        "pixelate" => AnnotationKind::Pixelate,
+        other => {
+            return Err(format!(
+                "unknown shape {other:?} (arrow, text, rect, ellipse, highlight, spotlight, blur, pixelate)"
+            ));
+        }
+    };
+    for (name, v) in [
+        ("x", a.x),
+        ("y", a.y),
+        ("w", a.w),
+        ("h", a.h),
+        ("x2", a.x2),
+        ("y2", a.y2),
+    ] {
+        if !(0.0..=1.0).contains(&v) {
+            return Err(format!("{name} must be a number from 0 to 1"));
+        }
+    }
+    let text = a.text.trim();
+    if kind == AnnotationKind::Text && text.is_empty() {
+        return Err("a text annotation needs text".into());
+    }
+    let mut ann = Annotation {
+        id: format!("mcp-{}", p.edits.annotations.len() + 1),
+        kind,
+        start_ms: a.start_ms,
+        end_ms: a.end_ms,
+        x: a.x,
+        y: a.y,
+        w: a.w,
+        h: a.h,
+        x2: a.x2,
+        y2: a.y2,
+        text: text.to_owned(),
+        ..Annotation::default()
+    };
+    if let Some(c) = &a.color {
+        ann.color = frostcap_project::Rgba(
+            parse_hex(c).ok_or_else(|| "color must look like #RRGGBB".to_owned())?,
+        );
+    }
+    // Keep it only if the project's own rules accept it.
+    p.edits.annotations.push(ann);
+    if let Err(e) = p.validate() {
+        p.edits.annotations.pop();
+        return Err(e.to_string());
+    }
     Ok(())
 }
 
@@ -165,5 +253,83 @@ mod tests {
         let s = summary(&p);
         assert_eq!(s["captions"], 1);
         assert_eq!(s["durationMs"], 10_000);
+    }
+
+    fn spec(kind: &str) -> AnnotationSpec {
+        AnnotationSpec {
+            kind: kind.into(),
+            start_ms: 1_000,
+            end_ms: 3_000,
+            x: 0.2,
+            y: 0.3,
+            w: 0.3,
+            h: 0.1,
+            x2: 0.6,
+            y2: 0.5,
+            text: String::new(),
+            color: None,
+        }
+    }
+
+    #[test]
+    fn every_shape_can_be_added_and_the_project_stays_valid() {
+        for k in [
+            "arrow",
+            "rect",
+            "ellipse",
+            "highlight",
+            "spotlight",
+            "blur",
+            "pixelate",
+        ] {
+            let mut p = sample();
+            add_annotation(&mut p, &spec(k)).unwrap_or_else(|e| panic!("{k}: {e}"));
+            assert_eq!(p.edits.annotations.len(), 1, "{k}");
+            p.validate().unwrap_or_else(|e| panic!("{k}: {e}"));
+        }
+        let mut p = sample();
+        let mut s = spec("text");
+        s.text = "  Click Search  ".into();
+        add_annotation(&mut p, &s).unwrap();
+        assert_eq!(p.edits.annotations[0].text, "Click Search");
+        p.validate().unwrap();
+    }
+
+    #[test]
+    fn bad_annotations_are_refused_not_saved() {
+        let mut p = sample();
+        assert!(
+            add_annotation(&mut p, &spec("squiggle")).is_err(),
+            "unknown shape"
+        );
+        assert!(
+            add_annotation(&mut p, &spec("text")).is_err(),
+            "text needs words"
+        );
+        let mut s = spec("arrow");
+        s.end_ms = 20_000;
+        assert!(add_annotation(&mut p, &s).is_err(), "past the end");
+        let mut s = spec("rect");
+        s.x = 1.5;
+        assert!(add_annotation(&mut p, &s).is_err(), "off screen");
+        let mut s = spec("rect");
+        s.w = f64::NAN;
+        assert!(add_annotation(&mut p, &s).is_err(), "not finite");
+        let mut s = spec("rect");
+        s.color = Some("red".into());
+        assert!(
+            add_annotation(&mut p, &s).is_err(),
+            "colour must be #RRGGBB"
+        );
+        assert!(p.edits.annotations.is_empty());
+    }
+
+    #[test]
+    fn a_colour_is_read_as_hex() {
+        let mut p = sample();
+        let mut s = spec("rect");
+        s.color = Some("#FF8800".into());
+        add_annotation(&mut p, &s).unwrap();
+        assert_eq!(p.edits.annotations[0].color.0, [0xff, 0x88, 0x00, 255]);
     }
 }

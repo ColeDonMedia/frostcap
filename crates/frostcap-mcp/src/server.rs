@@ -40,7 +40,7 @@ impl Policy {
 }
 
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const TOOL_NAMES: [&str; 10] = [
+const TOOL_NAMES: [&str; 11] = [
     "list_sources",
     "start_recording",
     "stop_recording",
@@ -50,6 +50,7 @@ const TOOL_NAMES: [&str; 10] = [
     "add_caption",
     "cut",
     "add_zoom",
+    "add_annotation",
     "export",
 ];
 
@@ -99,7 +100,7 @@ impl<B: Backend> Server<B> {
                     "protocolVersion": version,
                     "capabilities": { "tools": {} },
                     "serverInfo": { "name": "frostcap-mcp", "version": env!("CARGO_PKG_VERSION") },
-                    "instructions": "Frostcap screen recorder and editor. Record with start_recording, drive the target app with your own tools, then stop_recording, edit (auto_zoom, add_caption, cut, add_zoom) and export. Files stay under the Frostcap folder."
+                    "instructions": "Frostcap screen recorder and editor. Record with start_recording, drive the target app with your own tools, then stop_recording, edit (auto_zoom, add_caption, add_annotation, cut, add_zoom) and export. recording_status gives elapsedMs, the time to use for captions and annotations. Files stay under the Frostcap folder."
                 }))
             }
             "ping" => Ok(json!({})),
@@ -215,6 +216,23 @@ impl<B: Backend> Server<B> {
                 let (s, e) = (num("startMs")?, num("endMs")?);
                 let (x, y, sc) = (flt("x", 0.5), flt("y", 0.5), flt("scale", 2.0));
                 self.edit(a, |p| edits::add_zoom(p, s, e, x, y, sc))
+            }
+            "add_annotation" => {
+                let (start_ms, end_ms) = (num("startMs")?, num("endMs")?);
+                let spec = edits::AnnotationSpec {
+                    kind: a["shape"].as_str().ok_or("shape is required")?.to_owned(),
+                    start_ms,
+                    end_ms,
+                    x: flt("x", 0.0),
+                    y: flt("y", 0.0),
+                    w: flt("w", 0.0),
+                    h: flt("h", 0.0),
+                    x2: flt("x2", 0.0),
+                    y2: flt("y2", 0.0),
+                    text: a["text"].as_str().unwrap_or("").to_owned(),
+                    color: a["color"].as_str().map(str::to_owned),
+                };
+                self.edit(a, |p| edits::add_annotation(p, &spec))
             }
             "export" => {
                 let dir = self.project_dir(a)?;
@@ -380,6 +398,7 @@ fn tool_defs() -> Value {
         { "name": "add_caption", "description": "Add an on-screen caption between two times.", "inputSchema": obj(json!({ "projectDir": dir, "startMs": { "type": "integer" }, "endMs": { "type": "integer" }, "text": { "type": "string" } }), &["projectDir", "startMs", "endMs", "text"]) },
         { "name": "cut", "description": "Remove a time range from the output.", "inputSchema": obj(json!({ "projectDir": dir, "startMs": { "type": "integer" }, "endMs": { "type": "integer" } }), &["projectDir", "startMs", "endMs"]) },
         { "name": "add_zoom", "description": "Zoom into a point (x, y are 0..1 across the screen) between two times.", "inputSchema": obj(json!({ "projectDir": dir, "startMs": { "type": "integer" }, "endMs": { "type": "integer" }, "x": { "type": "number" }, "y": { "type": "number" }, "scale": { "type": "number", "description": "1 to 8, default 2" } }), &["projectDir", "startMs", "endMs"]) },
+        { "name": "add_annotation", "description": "Draw an arrow, text, box, highlight, spotlight or blur on the screen between two times. Positions are 0..1 across the screen (x, y = top-left or arrow start; w, h = size; x2, y2 = arrow end). Use blur or pixelate to hide private details.", "inputSchema": obj(json!({ "projectDir": dir, "shape": { "type": "string", "enum": ["arrow", "text", "rect", "ellipse", "highlight", "spotlight", "blur", "pixelate"] }, "startMs": { "type": "integer" }, "endMs": { "type": "integer" }, "x": { "type": "number" }, "y": { "type": "number" }, "w": { "type": "number" }, "h": { "type": "number" }, "x2": { "type": "number" }, "y2": { "type": "number" }, "text": { "type": "string", "description": "Required for shape text" }, "color": { "type": "string", "description": "#RRGGBB, default Frost Cyan" } }), &["projectDir", "shape", "startMs", "endMs"]) },
         { "name": "export", "description": "Render the edited video to mp4 or gif under the Frostcap folder.", "inputSchema": obj(json!({ "projectDir": dir, "format": { "type": "string", "enum": ["mp4", "gif"] }, "out": { "type": "string", "description": "Output path inside the Frostcap folder (default Exports/<name>.<format>)" }, "overwrite": { "type": "boolean", "description": "Replace an existing output file (default false)" }, "width": { "type": "integer" }, "height": { "type": "integer" }, "fps": { "type": "integer" } }), &["projectDir"]) }
     ])
 }
@@ -485,6 +504,7 @@ mod tests {
             "add_caption",
             "cut",
             "add_zoom",
+            "add_annotation",
             "export",
         ] {
             assert!(names.contains(&n), "missing tool {n}");
