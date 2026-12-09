@@ -80,6 +80,13 @@ export function drawAnnotations(ctx: CanvasRenderingContext2D, list: Annotation[
         ctx.fill();
         break;
       }
+      case "line": {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(c.x + a.x2 * c.w, c.y + a.y2 * c.h);
+        ctx.stroke();
+        break;
+      }
       case "rect":
       case "ellipse":
         path(ctx, a.kind, x, y, w, h, a.cornerRadius * px);

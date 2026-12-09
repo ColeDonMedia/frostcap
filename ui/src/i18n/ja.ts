@@ -500,6 +500,7 @@ export const ja: Catalog = {
   "ann.tools": "注釈ツール",
   "ann.toolHint": "ツールを選び、プレビュー上でドラッグします。矢印は始点から終点へ引きます。",
   "ann.kind.arrow": "矢印",
+  "ann.kind.line": "線",
   "ann.kind.text": "テキスト",
   "ann.kind.rect": "四角形",
   "ann.kind.ellipse": "楕円",

@@ -5,8 +5,8 @@ import type { Annotation } from "../types";
 const rect = (over: Partial<Annotation> = {}): Annotation => newAnnotation("rect", "a", 1000, 3000, { x: 0.2, y: 0.2 }, { x: 0.6, y: 0.5 }, over);
 
 describe("newAnnotation", () => {
-  it("lists the eight tools", () => {
-    expect(ANNOTATION_KINDS).toEqual(["arrow", "text", "rect", "ellipse", "highlight", "spotlight", "blur", "pixelate"]);
+  it("lists the nine tools", () => {
+    expect(ANNOTATION_KINDS).toEqual(["arrow", "line", "text", "rect", "ellipse", "highlight", "spotlight", "blur", "pixelate"]);
   });
   it("builds a normalized box from a drag in any direction", () => {
     const a = newAnnotation("rect", "a", 0, 1000, { x: 0.6, y: 0.5 }, { x: 0.2, y: 0.2 });
@@ -93,6 +93,22 @@ describe("hit testing and dragging", () => {
     expect(m).toMatchObject({ x: 0.2, y: 0.2 });
     expect(m.x2).toBeCloseTo(0.6);
     expect(applyDrag(a, "body", 5, 0).x2).toBe(1); // clamps without distorting the shape
+  });
+});
+
+describe("line tool", () => {
+  const line = () => newAnnotation("line", "l", 0, 1000, { x: 0.8, y: 0.1 }, { x: 0.2, y: 0.9 });
+  it("keeps its two ends like an arrow", () => {
+    expect(line()).toMatchObject({ kind: "line", x: 0.8, y: 0.1, x2: 0.2, y2: 0.9 });
+  });
+  it("has two end handles, hits along its length and moves by an end", () => {
+    const a = line();
+    expect(handlesOf(a).map((h) => h.handle)).toEqual(["start", "end"]);
+    expect(hitTest(a, 0.5, 0.5, 0.02)).toBe("body");
+    const moved = applyDrag(a, "end", 0.1, 0);
+    expect(moved.x).toBe(0.8);
+    expect(moved.x2).toBeCloseTo(0.3);
+    expect(duplicateAnnotation(a, "d")).toMatchObject({ kind: "line", id: "d" });
   });
 });
 

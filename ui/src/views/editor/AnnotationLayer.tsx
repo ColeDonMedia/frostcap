@@ -1,7 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { useEditor } from "../../store/editor";
 import { contentToCanvas } from "../../lib/render";
-import { applyDrag, handlesOf, type Handle } from "../../lib/annotations";
+import { applyDrag, handlesOf, isSegment, type Handle } from "../../lib/annotations";
 import { t, type MessageKey } from "../../i18n";
 import type { Annotation, AnnotationKind } from "../../types";
 
@@ -60,12 +60,12 @@ export function AnnotationLayer({ w, h, ghost }: { w: number; h: number; ghost: 
     e.preventDefault();
     e.stopPropagation();
     const step = e.shiftKey ? 0.05 : 0.005;
-    const handle: Handle = e.altKey ? (a.kind === "arrow" ? "end" : "se") : "body";
+    const handle: Handle = e.altKey ? (isSegment(a.kind) ? "end" : "se") : "body";
     const n = applyDrag(a, handle, dir[0] * step, dir[1] * step);
     ed().updateAnnotation(a.id, { x: n.x, y: n.y, w: n.w, h: n.h, x2: n.x2, y2: n.y2 }, { coalesce: `annk.${a.id}` });
   };
 
-  const box = a && a.kind !== "arrow" ? { tl: map(a.x, a.y), br: map(a.x + a.w, a.y + a.h) } : null;
+  const box = a && !isSegment(a.kind) ? { tl: map(a.x, a.y), br: map(a.x + a.w, a.y + a.h) } : null;
   const kindName = (k: AnnotationKind) => t(`ann.kind.${k}` as MessageKey);
 
   return (
@@ -109,7 +109,7 @@ export function AnnotationLayer({ w, h, ghost }: { w: number; h: number; ghost: 
 type Map = (x: number, y: number) => { x: number; y: number };
 
 function Outline({ a, map }: { a: Annotation; map: Map }) {
-  if (a.kind === "arrow") {
+  if (isSegment(a.kind)) {
     const s = map(a.x, a.y);
     const e = map(a.x2, a.y2);
     return <line x1={s.x} y1={s.y} x2={e.x} y2={e.y} className="annot-outline" />;
@@ -122,6 +122,6 @@ function Outline({ a, map }: { a: Annotation; map: Map }) {
 function GhostShape({ g, map }: { g: Ghost; map: Map }) {
   const a = map(g.p1.x, g.p1.y);
   const b = map(g.p2.x, g.p2.y);
-  if (g.kind === "arrow") return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="annot-ghost" />;
+  if (isSegment(g.kind)) return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="annot-ghost" />;
   return <rect x={Math.min(a.x, b.x)} y={Math.min(a.y, b.y)} width={Math.abs(b.x - a.x)} height={Math.abs(b.y - a.y)} className="annot-ghost" />;
 }

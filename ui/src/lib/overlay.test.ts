@@ -51,6 +51,14 @@ describe("drawAnnotations", () => {
     expect(line.args[0]).toBeLessThan(900);
   });
 
+  it("draws a line as a bare shaft that reaches its end (no head)", () => {
+    const { ctx, calls } = fakeCtx();
+    drawAnnotations(ctx, [newAnnotation("line", "a", 0, 5000, { x: 0, y: 0 }, { x: 1, y: 1 }, { fadeMs: 0 })], 100, content, 1, 1, src);
+    expect(calls.filter((c) => c.name === "lineTo")).toHaveLength(1);
+    expect(calls.find((c) => c.name === "lineTo")!.args[0]).toBeCloseTo(content.x + content.w);
+    expect(calls.some((c) => c.name === "fill")).toBe(false);
+  });
+
   it("does not scale stroke widths with the zoom", () => {
     const a = fakeCtx();
     const b = fakeCtx();

@@ -264,7 +264,7 @@ export interface WireSpeedSegment {
 
 export interface WireAnnotation {
   id: string;
-  kind: "arrow" | "text" | "rect" | "ellipse" | "highlight" | "spotlight" | "blur" | "pixelate";
+  kind: "arrow" | "line" | "text" | "rect" | "ellipse" | "highlight" | "spotlight" | "blur" | "pixelate";
   startMs: number;
   endMs: number;
   x: number;

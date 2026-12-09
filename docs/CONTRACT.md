@@ -205,9 +205,9 @@ by start time).
 | field | type / range | default | notes |
 |---|---|---|---|
 | `id` | string, <= 64 bytes | `""` | editor id |
-| `kind` | `"arrow"` `"text"` `"rect"` `"ellipse"` `"highlight"` `"spotlight"` `"blur"` `"pixelate"` | `"arrow"` | |
+| `kind` | `"arrow"` `"text"` `"rect"` `"ellipse"` `"highlight"` `"spotlight"` `"blur"` `"pixelate"` `"line"` | `"arrow"` | |
 | `startMs`, `endMs` | ms, `endMs >= startMs`, `endMs` <= 86 400 000 | `0, 0` | video clock; a zero-length annotation is not drawn |
-| `x`, `y`, `w`, `h` | 0..1 | `0` | rect / ellipse / highlight / spotlight / blur / pixelate / text box; arrows use `x, y` as the start |
+| `x`, `y`, `w`, `h` | 0..1 | `0` | rect / ellipse / highlight / spotlight / blur / pixelate / text box; arrows and lines use `x, y` as the start |
 | `x2`, `y2` | 0..1 | `0` | arrow end |
 | `color` | `"#RRGGBB"` | `"#4ed2fb"` | |
 | `strokeWidth` | 1..40 | `4` | px at 1080p, scales with the output height (not the zoom) |

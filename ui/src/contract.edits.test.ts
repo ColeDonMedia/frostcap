@@ -195,7 +195,7 @@ describe("editor v2 fields (fixtures/project.editor-v2.json)", () => {
   });
 
   it("reads annotations, speed, device frame, background image and webcam effects", () => {
-    expect(p.annotations.map((a) => a.kind)).toEqual(["arrow", "text", "rect", "ellipse", "highlight", "spotlight", "blur", "pixelate"]);
+    expect(p.annotations.map((a) => a.kind)).toEqual(["arrow", "text", "rect", "ellipse", "highlight", "spotlight", "blur", "pixelate", "line"]);
     expect(p.annotations[0]).toMatchObject({ start: 0, end: 1500, x: 0.1, y: 0.2, x2: 0.7, y2: 0.6, strokeWidth: 4, fadeMs: 150 });
     expect(p.speed.map((s) => [s.start, s.end, s.speed])).toEqual([
       [500, 1000, 2],

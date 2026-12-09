@@ -500,6 +500,7 @@ export const de: Catalog = {
   "ann.tools": "Anmerkungswerkzeuge",
   "ann.toolHint": "Wähle ein Werkzeug und ziehe in der Vorschau. Pfeile werden von Punkt zu Punkt gezogen.",
   "ann.kind.arrow": "Pfeil",
+  "ann.kind.line": "Linie",
   "ann.kind.text": "Text",
   "ann.kind.rect": "Rechteck",
   "ann.kind.ellipse": "Ellipse",

@@ -157,7 +157,7 @@ export type WindowFrame = "none" | "minimal" | "windows" | "macos" | "laptop" | 
 export type WebcamShape = "circle" | "rounded" | "square";
 export type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
-export type AnnotationKind = "arrow" | "text" | "rect" | "ellipse" | "highlight" | "spotlight" | "blur" | "pixelate";
+export type AnnotationKind = "arrow" | "line" | "text" | "rect" | "ellipse" | "highlight" | "spotlight" | "blur" | "pixelate";
 
 /** Drawn over the screen content (coordinates 0..1 of the content, so they follow the zoom). Mirrors Rust `Annotation`. */
 export interface Annotation {

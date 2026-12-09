@@ -551,7 +551,7 @@ export function fromWireAnnotation(a: WireAnnotation): Annotation {
   return { id: a.id || nid("ann"), kind: a.kind, start: a.startMs, end: a.endMs, x: a.x, y: a.y, w: a.w, h: a.h, x2: a.x2, y2: a.y2, color: a.color, strokeWidth: a.strokeWidth, fill: a.fill, text: a.text, fontSize: a.fontSize, opacity: a.opacity, strength: a.strength, dim: a.dim, cornerRadius: a.cornerRadius, fadeMs: a.fadeMs };
 }
 
-const ANN_KINDS: readonly string[] = ["arrow", "text", "rect", "ellipse", "highlight", "spotlight", "blur", "pixelate"];
+const ANN_KINDS: readonly string[] = ["arrow", "line", "text", "rect", "ellipse", "highlight", "spotlight", "blur", "pixelate"];
 
 /** UI -> wire with every field clamped to the schema (a NaN or oversized value never reaches the backend). */
 export function toWireAnnotation(a: Annotation): WireAnnotation {

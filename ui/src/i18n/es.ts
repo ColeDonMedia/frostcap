@@ -500,6 +500,7 @@ export const es: Catalog = {
   "ann.tools": "Herramientas de anotación",
   "ann.toolHint": "Elige una herramienta y arrastra sobre la vista previa. Las flechas van de un punto a otro.",
   "ann.kind.arrow": "Flecha",
+  "ann.kind.line": "Línea",
   "ann.kind.text": "Texto",
   "ann.kind.rect": "Rectángulo",
   "ann.kind.ellipse": "Elipse",

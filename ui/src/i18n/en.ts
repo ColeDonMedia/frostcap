@@ -518,6 +518,7 @@ export const en = {
   "ann.tools": "Annotation tools",
   "ann.toolHint": "Pick a tool, then drag on the preview. Arrows go from point to point.",
   "ann.kind.arrow": "Arrow",
+  "ann.kind.line": "Line",
   "ann.kind.text": "Text",
   "ann.kind.rect": "Rectangle",
   "ann.kind.ellipse": "Ellipse",

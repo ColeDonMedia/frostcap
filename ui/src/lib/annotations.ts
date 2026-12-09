@@ -3,13 +3,17 @@ import type { Annotation, AnnotationKind } from "../types";
 import { LIMITS } from "../backend";
 import { clamp } from "./format";
 
-export const ANNOTATION_KINDS: AnnotationKind[] = ["arrow", "text", "rect", "ellipse", "highlight", "spotlight", "blur", "pixelate"];
+export const ANNOTATION_KINDS: AnnotationKind[] = ["arrow", "line", "text", "rect", "ellipse", "highlight", "spotlight", "blur", "pixelate"];
+
+/** Arrows and lines are drawn point to point (two end handles) rather than as a box. */
+export const isSegment = (kind: AnnotationKind): boolean => kind === "arrow" || kind === "line";
 
 const MIN_SIZE = 0.02;
 type P = { x: number; y: number };
 
 const DEFAULT_SIZE: Record<AnnotationKind, [number, number]> = {
   arrow: [0.15, 0.1],
+  line: [0.15, 0.1],
   text: [0.3, 0.12],
   rect: [0.2, 0.15],
   ellipse: [0.2, 0.15],
@@ -28,7 +32,7 @@ export function newAnnotation(kind: AnnotationKind, id: string, start: number, e
   let { x: x2, y: y2 } = p2;
   const clicked = Math.abs(x2 - x) < MIN_SIZE && Math.abs(y2 - y) < MIN_SIZE;
   let box: { x: number; y: number; w: number; h: number };
-  if (kind === "arrow") {
+  if (isSegment(kind)) {
     if (clicked) {
       x2 = Math.min(1, x + dw);
       y2 = Math.min(1, y + dh);
@@ -48,12 +52,12 @@ export function newAnnotation(kind: AnnotationKind, id: string, start: number, e
     kind,
     start,
     end,
-    x: kind === "arrow" ? x : box.x,
-    y: kind === "arrow" ? y : box.y,
+    x: isSegment(kind) ? x : box.x,
+    y: isSegment(kind) ? y : box.y,
     w: box.w,
     h: box.h,
-    x2: kind === "arrow" ? x2 : box.x + box.w,
-    y2: kind === "arrow" ? y2 : box.y + box.h,
+    x2: isSegment(kind) ? x2 : box.x + box.w,
+    y2: isSegment(kind) ? y2 : box.y + box.h,
     color: "#4ed2fb",
     strokeWidth: 4,
     fill: false,
@@ -88,7 +92,7 @@ export function annotationAlpha(a: Annotation, t: number): number {
 export type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "start" | "end" | "body";
 
 export function handlesOf(a: Annotation): { handle: Handle; x: number; y: number }[] {
-  if (a.kind === "arrow")
+  if (isSegment(a.kind))
     return [
       { handle: "start", x: a.x, y: a.y },
       { handle: "end", x: a.x2, y: a.y2 },
@@ -120,13 +124,13 @@ function distToSegment(px: number, py: number, ax: number, ay: number, bx: numbe
 /** Handle under the point (within `tol`), else "body" when on the shape, else null. */
 export function hitTest(a: Annotation, x: number, y: number, tol: number): Handle | null {
   for (const h of handlesOf(a)) if (Math.abs(h.x - x) <= tol && Math.abs(h.y - y) <= tol) return h.handle;
-  if (a.kind === "arrow") return distToSegment(x, y, a.x, a.y, a.x2, a.y2) <= tol ? "body" : null;
+  if (isSegment(a.kind)) return distToSegment(x, y, a.x, a.y, a.x2, a.y2) <= tol ? "body" : null;
   return x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h ? "body" : null;
 }
 
 /** Moves the whole annotation or one handle by (dx, dy) in content units; always stays inside 0..1. */
 export function applyDrag(a: Annotation, handle: Handle, dx: number, dy: number): Annotation {
-  if (a.kind === "arrow") {
+  if (isSegment(a.kind)) {
     if (handle === "start") return withBox({ ...a, x: clamp(a.x + dx, 0, 1), y: clamp(a.y + dy, 0, 1) });
     if (handle === "end") return withBox({ ...a, x2: clamp(a.x2 + dx, 0, 1), y2: clamp(a.y2 + dy, 0, 1) });
     const mx = clamp(dx, -Math.min(a.x, a.x2), 1 - Math.max(a.x, a.x2));
@@ -157,7 +161,7 @@ function withBox(a: Annotation): Annotation {
 /** A copy offset a little (still inside 0..1) with a new id. */
 export function duplicateAnnotation(a: Annotation, id: string): Annotation {
   const off = 0.02;
-  if (a.kind === "arrow") {
+  if (isSegment(a.kind)) {
     const d = clamp(off, 0, Math.min(1 - a.x, 1 - a.x2, 1 - a.y, 1 - a.y2));
     return withBox({ ...a, id, x: a.x + d, y: a.y + d, x2: a.x2 + d, y2: a.y2 + d });
   }

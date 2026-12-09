@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ZoomIn, MousePointer2, AppWindow, Camera, AudioLines, Captions, Upload, Wand2, Trash2, Circle, Square, RectangleHorizontal, MoveUpRight, Type, Highlighter, Focus, Droplets, Grid3x3, Gauge, Pipette, Copy, Shapes } from "lucide-react";
+import { ZoomIn, MousePointer2, AppWindow, Camera, AudioLines, Captions, Upload, Wand2, Trash2, Circle, Square, RectangleHorizontal, MoveUpRight, Slash, Type, Highlighter, Focus, Droplets, Grid3x3, Gauge, Pipette, Copy, Shapes } from "lucide-react";
 import { useEditor } from "../../store/editor";
 import { useApp } from "../../store/app";
 import { Segmented, Select, Slider, ToggleRow } from "../../components/ui";
 import { slideStyle } from "../../lib/indicator";
 import { EASINGS, GRADIENTS, ZOOM_PRESETS, gradientCss } from "../../lib/presets";
 import { backend, formatBackground, isTauri, joinPath } from "../../backend";
-import { visibleAnnotations } from "../../lib/annotations";
+import { isSegment, visibleAnnotations } from "../../lib/annotations";
 import { ANNOTATION_KINDS } from "../../lib/annotations";
 import { parseSubtitles } from "../../lib/captions";
 import { fmtTime } from "../../lib/format";
@@ -102,7 +102,7 @@ const easingOptions = () => EASINGS.map((e) => ({ value: e, label: t(`easing.${e
 
 // ------------------------------------------------------------ Annotate
 
-const TOOL_ICON: Record<AnnotationKind, typeof Type> = { arrow: MoveUpRight, text: Type, rect: Square, ellipse: Circle, highlight: Highlighter, spotlight: Focus, blur: Droplets, pixelate: Grid3x3 };
+const TOOL_ICON: Record<AnnotationKind, typeof Type> = { arrow: MoveUpRight, line: Slash, text: Type, rect: Square, ellipse: Circle, highlight: Highlighter, spotlight: Focus, blur: Droplets, pixelate: Grid3x3 };
 
 function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   const id = useId();
@@ -126,7 +126,7 @@ function AnnotatePanel() {
   const a = useEditor((s) => (s.selection?.kind === "annotation" ? s.project!.annotations.find((x) => x.id === s.selection!.id) : undefined));
   const ed = useEditor.getState;
   const set = (patch: Partial<Annotation>) => a && ed().updateAnnotation(a.id, patch);
-  const box = a && a.kind !== "arrow";
+  const box = a && !isSegment(a.kind);
   const showing = useEditor((s) => visibleAnnotations(s.project!.annotations, s.playhead).length);
   return (
     <>
@@ -178,7 +178,7 @@ function AnnotatePanel() {
               </div>
             )}
             {a.kind !== "blur" && a.kind !== "pixelate" && a.kind !== "spotlight" && <ColorField label={t("ann.color")} value={a.color} onChange={(v) => set({ color: v })} />}
-            {(a.kind === "arrow" || a.kind === "rect" || a.kind === "ellipse") && (
+            {(isSegment(a.kind) || a.kind === "rect" || a.kind === "ellipse") && (
               <Slider label={t("ann.stroke")} value={a.strokeWidth} min={1} max={40} step={1} format={(v) => `${v} px`} onChange={(v) => set({ strokeWidth: v })} />
             )}
             {(a.kind === "rect" || a.kind === "ellipse") && <ToggleRow label={t("ann.fill")} checked={a.fill} onChange={(v) => set({ fill: v })} />}

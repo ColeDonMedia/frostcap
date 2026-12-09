@@ -35,13 +35,13 @@ describe("Annotate tab", () => {
     await openTab("Annotate");
   });
 
-  it("offers the eight tools as a radio group and toggles the active tool", async () => {
+  it("offers the nine tools as a radio group and toggles the active tool", async () => {
     const tools = [...r.container.querySelectorAll<HTMLElement>("[role=radio][data-testid^=tool-]")];
-    expect(tools.map((t) => t.dataset.testid)).toEqual(["tool-arrow", "tool-text", "tool-rect", "tool-ellipse", "tool-highlight", "tool-spotlight", "tool-blur", "tool-pixelate"]);
-    await click(tools[2]);
+    expect(tools.map((t) => t.dataset.testid)).toEqual(["tool-arrow", "tool-line", "tool-text", "tool-rect", "tool-ellipse", "tool-highlight", "tool-spotlight", "tool-blur", "tool-pixelate"]);
+    await click(tools[3]);
     expect(st().tool).toBe("rect");
-    expect(tools[2].getAttribute("aria-checked")).toBe("true");
-    await click(tools[2]);
+    expect(tools[3].getAttribute("aria-checked")).toBe("true");
+    await click(tools[3]);
     expect(st().tool).toBeNull();
   });
 

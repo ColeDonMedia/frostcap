@@ -500,6 +500,7 @@ export const ptBR: Catalog = {
   "ann.tools": "Ferramentas de anotação",
   "ann.toolHint": "Escolha uma ferramenta e arraste na visualização. As setas vão de um ponto a outro.",
   "ann.kind.arrow": "Seta",
+  "ann.kind.line": "Linha",
   "ann.kind.text": "Texto",
   "ann.kind.rect": "Retângulo",
   "ann.kind.ellipse": "Elipse",
