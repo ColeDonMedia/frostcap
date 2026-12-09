@@ -1,6 +1,6 @@
 [package]
 name = "frostcap-mcp"
-description = "Frostcap MCP server: lets an MCP client (e.g. Claude) record, edit and export through local stdio. No network."
+description = "Frostcap MCP server: lets an MCP client (any AI assistant or agent) record, edit and export through local stdio. No network."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
