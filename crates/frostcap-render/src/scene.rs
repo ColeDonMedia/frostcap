@@ -304,7 +304,7 @@ pub fn build(p: &RenderProject, w: f64, h: f64, t: f64, has_webcam: bool) -> Sce
         .annotations
         .iter()
         .enumerate()
-        .filter(|(_, a)| t >= a.start && t <= a.end)
+        .filter(|(_, a)| t >= a.start && t < a.end)
         .take(MAX_ANNS)
         .map(|(index, a)| {
             let k = if a.fade > 0.0 {
@@ -315,7 +315,7 @@ pub fn build(p: &RenderProject, w: f64, h: f64, t: f64, has_webcam: bool) -> Sce
                 1.0
             };
             let (px, py) = (video.x + a.x * video.w, video.y + a.y * video.h);
-            let geom = if a.kind == AnnKind::Arrow {
+            let geom = if matches!(a.kind, AnnKind::Arrow | AnnKind::Line) {
                 [px, py, video.x + a.x2 * video.w, video.y + a.y2 * video.h]
             } else {
                 [px, py, px + a.w * video.w, py + a.h * video.h]
@@ -513,6 +513,21 @@ mod tests {
     }
 
     #[test]
+    fn back_to_back_annotations_never_draw_twice_on_the_shared_frame() {
+        let mut p = RenderProject::empty_for_tests();
+        let mut first = ann(AnnKind::Rect, 1000.0, 2000.0);
+        first.fade = 0.0;
+        let mut second = ann(AnnKind::Rect, 2000.0, 3000.0);
+        second.fade = 0.0;
+        p.annotations = vec![first, second];
+        let at = |t: f64| build(&p, 1920.0, 1080.0, t, false).annotations.len();
+        assert_eq!(at(1999.0), 1);
+        assert_eq!(at(2000.0), 1, "the boundary frame belongs to the next one");
+        assert_eq!(at(2999.0), 1);
+        assert_eq!(at(3000.0), 0, "end is exclusive");
+    }
+
+    #[test]
     fn annotations_are_timed_faded_and_follow_the_content_rect() {
         let mut p = RenderProject::empty_for_tests();
         p.annotations = vec![ann(AnnKind::Rect, 1000.0, 2000.0)];
@@ -564,6 +579,13 @@ mod tests {
         assert!(
             (ar[0] - (v.x + 0.25 * v.w)).abs() < 1e-9 && (ar[3] - (v.y + 0.9 * v.h)).abs() < 1e-9
         );
+        // A plain line lays out like an arrow: two endpoints, not a box.
+        p.annotations = vec![ann(AnnKind::Line, 0.0, 3000.0)];
+        let ln = at(&p, 1500.0).annotations[0].geom;
+        assert!(
+            (ln[2] - (v.x + 0.75 * v.w)).abs() < 1e-9 && (ln[3] - (v.y + 0.9 * v.h)).abs() < 1e-9
+        );
+        p.annotations = vec![ann(AnnKind::Arrow, 0.0, 3000.0)];
         // No fade -> full opacity right at the start.
         p.annotations[0].fade = 0.0;
         assert!((at(&p, 0.0).annotations[0].alpha - 0.8).abs() < 1e-9);

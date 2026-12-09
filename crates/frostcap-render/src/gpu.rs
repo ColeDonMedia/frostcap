@@ -989,6 +989,7 @@ impl Compositor {
                         crate::model::AnnKind::Spotlight => 5.0,
                         crate::model::AnnKind::Blur => 6.0,
                         crate::model::AnnKind::Pixelate => 7.0,
+                        crate::model::AnnKind::Line => 8.0,
                     };
                     v4(kind, a.stroke, if a.fill { 1.0 } else { 0.0 }, a.radius);
                     v4(a.strength, a.dim, 0.0, 0.0);
@@ -1860,6 +1861,33 @@ mod tests {
             at(&f, w, 20.0, 90.0),
             [100, 100, 100],
             "nothing before the tail"
+        );
+    }
+
+    #[test]
+    fn warp_annotation_line_is_a_shaft_without_a_head() {
+        use crate::model::AnnKind as K;
+        let mut a = ann(K::Line);
+        a.x = 0.1;
+        a.y = 0.5;
+        a.x2 = 0.9;
+        a.y2 = 0.5;
+        a.stroke = 24.0;
+        let Some(f) = annotated(a) else {
+            return;
+        };
+        let w = 320;
+        assert!(at(&f, w, 100.0, 90.0)[0] > 240, "shaft");
+        assert!(at(&f, w, 282.0, 90.0)[0] > 240, "runs right up to the end");
+        assert_eq!(
+            at(&f, w, 277.0, 85.5),
+            [100, 100, 100],
+            "no arrowhead flare"
+        );
+        assert_eq!(
+            at(&f, w, 300.0, 90.0),
+            [100, 100, 100],
+            "nothing beyond the end"
         );
     }
 

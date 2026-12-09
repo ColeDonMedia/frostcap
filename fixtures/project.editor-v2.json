@@ -183,6 +183,28 @@
         "x2": 0.7,
         "y": 0.2,
         "y2": 0.6
+      },
+      {
+        "color": "#4ed2fb",
+        "cornerRadius": 0.0,
+        "dim": 0.6,
+        "endMs": 2300,
+        "fadeMs": 150,
+        "fill": false,
+        "fontSize": 40.0,
+        "h": 0.2,
+        "id": "ann-8",
+        "kind": "line",
+        "opacity": 1.0,
+        "startMs": 800,
+        "strength": 0.5,
+        "strokeWidth": 4.0,
+        "text": "",
+        "w": 0.3,
+        "x": 0.1,
+        "x2": 0.7,
+        "y": 0.2,
+        "y2": 0.6
       }
     ],
     "captions": [],

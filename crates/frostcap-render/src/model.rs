@@ -76,6 +76,8 @@ pub enum AnnKind {
     Blur,
     /// Pixelate inside the rectangle.
     Pixelate,
+    /// Straight line (x,y) -> (x2,y2), no head.
+    Line,
 }
 
 /// An annotation (source clock, content-normalized geometry).
@@ -676,6 +678,7 @@ fn annotations_from(list: &[frostcap_project::Annotation]) -> Vec<Ann> {
                 K::Spotlight => AnnKind::Spotlight,
                 K::Blur => AnnKind::Blur,
                 K::Pixelate => AnnKind::Pixelate,
+                K::Line => AnnKind::Line,
             },
             start: a.start_ms as f64,
             end: a.end_ms as f64,

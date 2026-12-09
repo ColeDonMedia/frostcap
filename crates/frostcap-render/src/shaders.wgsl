@@ -380,6 +380,9 @@ fn fs_composite(in: VsOut) -> @location(0) vec4<f32> {
                 let ds = sd_segment(p, a, b - dir * hl * 0.8) - sw * 0.5;
                 let dt = sd_tri(p, b, base + perp * hw, base - perp * hw);
                 col = over(col, cl.rgb, al * cov(min(ds, dt)));
+            } else if (kind == 8) {
+                let ds = sd_segment(p, g.xy, g.zw) - sw * 0.5;
+                col = over(col, cl.rgb, al * cov(ds));
             } else if (kind == 2 || kind == 3 || kind == 4 || kind == 5 || kind == 6 || kind == 7) {
                 var d: f32;
                 if (kind == 3) {

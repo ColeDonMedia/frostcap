@@ -1107,6 +1107,8 @@ pub enum AnnotationKind {
     Blur,
     /// Pixelates the rectangle.
     Pixelate,
+    /// Straight line (no arrowhead) from (x, y) to (x2, y2).
+    Line,
 }
 
 /// An annotation drawn over the screen content. Geometry is normalized
@@ -2767,6 +2769,7 @@ mod tests {
             (AnnotationKind::Highlight, "highlight"),
             (AnnotationKind::Blur, "blur"),
             (AnnotationKind::Pixelate, "pixelate"),
+            (AnnotationKind::Line, "line"),
         ] {
             assert_eq!(serde_json::to_value(k).unwrap(), n);
         }
@@ -2937,6 +2940,7 @@ mod tests {
             AnnotationKind::Spotlight,
             AnnotationKind::Blur,
             AnnotationKind::Pixelate,
+            AnnotationKind::Line,
         ];
         p.edits.annotations = kinds
             .iter()
