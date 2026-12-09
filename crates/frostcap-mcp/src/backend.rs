@@ -54,16 +54,29 @@ fn enforce(session: &mut Option<(RecordingSession, Instant, Duration)>, auto: &m
 
 impl Live {
     fn finish(session: &mut RecordingSession) -> Result<Value, String> {
-        let r = session.stop().map_err(|e| e.to_string())?;
-        let mut warnings = r.warnings.clone();
-        if let Err(e) = scrub_saved_keys(&r.project_dir) {
-            warnings.push(format!(
-                "could not remove key names from the saved project: {e}"
-            ));
-        }
+        let dir = session.project_dir().to_path_buf();
+        let r = finish_with(&dir, session.stop().map_err(|e| e.to_string()))?;
         Ok(
-            json!({ "projectDir": r.project_dir, "durationMs": r.duration_ms, "frames": r.frames, "warnings": warnings }),
+            json!({ "projectDir": r.project_dir, "durationMs": r.duration_ms, "frames": r.frames, "warnings": r.warnings }),
         )
+    }
+}
+
+/// Erase key names from the saved project whatever way the recording ended: the recorder
+/// writes project.json (with key names) before it reports "no frames", so an error result
+/// still leaves them on disk. A scrub that fails on a finished recording is an error, not a warning.
+fn finish_with<T>(dir: &Path, stopped: Result<T, String>) -> Result<T, String> {
+    let scrubbed = scrub_saved_keys(dir);
+    match (stopped, scrubbed) {
+        (Ok(v), Ok(())) => Ok(v),
+        (Ok(_), Err(e)) => Err(format!(
+            "could not remove key names from the saved project: {e}"
+        )),
+        (Err(e), Ok(())) => Err(e),
+        (Err(e), Err(s)) if dir.join("project.json").exists() => Err(format!(
+            "{e}; also could not remove key names from the saved project: {s}"
+        )),
+        (Err(e), Err(_)) => Err(e),
     }
 }
 
@@ -261,5 +274,63 @@ mod tests {
             keys.iter()
                 .all(|k| k.vk == 0 && k.label.is_empty() && k.modifiers == Modifiers::default())
         );
+    }
+
+    fn project_dir_with_typed_keys(tag: &str) -> std::path::PathBuf {
+        use frostcap_project::{KeyEvent, Modifiers};
+        let dir = std::env::temp_dir().join(format!("frostcap-mcp-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/project.sample.json");
+        let mut p: frostcap_project::Project =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        p.tracks.keys = vec![KeyEvent {
+            t_ms: 100,
+            vk: 0x50,
+            label: "P".into(),
+            modifiers: Modifiers::default(),
+        }];
+        p.save(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn key_names_are_erased_even_when_the_recording_ends_with_an_error() {
+        // The recorder saves project.json (with key names) before it reports "no frames".
+        let dir = project_dir_with_typed_keys("noframes");
+        let out: Result<(), String> =
+            finish_with(&dir, Err("no video frames were captured".into()));
+        assert_eq!(out.unwrap_err(), "no video frames were captured");
+        let p = frostcap_project::Project::load(&dir).unwrap();
+        assert_eq!(p.tracks.keys.len(), 1, "timing is kept");
+        assert!(
+            p.tracks
+                .keys
+                .iter()
+                .all(|k| k.vk == 0 && k.label.is_empty())
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_stop_before_any_project_was_saved_reports_the_stop_error() {
+        let dir = std::env::temp_dir().join(format!("frostcap-mcp-empty-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let out: Result<(), String> = finish_with(&dir, Err("capture failed".into()));
+        assert_eq!(out.unwrap_err(), "capture failed");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_project_whose_keys_cannot_be_erased_is_an_error_not_a_warning() {
+        let dir = project_dir_with_typed_keys("unreadable");
+        // Make the saved project unreadable so the scrub cannot rewrite it.
+        std::fs::write(dir.join("project.json"), b"{ not json").unwrap();
+        let out: Result<(), String> = finish_with(&dir, Ok(()));
+        let e = out.unwrap_err();
+        assert!(e.contains("key names"), "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

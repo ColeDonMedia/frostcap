@@ -298,6 +298,12 @@ impl<B: Backend> Server<B> {
         if in_project {
             return Err("out may not be inside a .frostcap project folder".into());
         }
+        if out.exists()
+            && a["overwrite"].as_bool() == Some(true)
+            && !out.starts_with(self.root.join("Exports"))
+        {
+            return Err("overwrite only replaces files under Exports/; choose a new name".into());
+        }
         if out.exists() && a["overwrite"].as_bool() != Some(true) {
             return Err(format!(
                 "{} already exists; pass overwrite:true to replace it or choose another name",
@@ -357,6 +363,10 @@ pub fn inside_root(root: &Path, p: &str) -> Result<PathBuf, String> {
     for c in rel.components() {
         if let Component::Normal(n) = c {
             let n = n.to_string_lossy();
+            let stem = n.split('.').next().unwrap_or("").trim_end();
+            if is_device_name(stem) {
+                return Err(format!("path segment {n:?} is a Windows device name"));
+            }
             let alias = n
                 .as_bytes()
                 .windows(2)
@@ -371,6 +381,18 @@ pub fn inside_root(root: &Path, p: &str) -> Result<PathBuf, String> {
         return Err(format!("path must be inside {}", root.display()));
     }
     Ok(full)
+}
+
+/// Windows reserved device names (`NUL.mp4` opens the device, not a file).
+fn is_device_name(stem: &str) -> bool {
+    let u = stem.to_ascii_uppercase();
+    matches!(
+        u.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || ((u.starts_with("COM") || u.starts_with("LPT"))
+        && u.len() == 4
+        && u.as_bytes()[3].is_ascii_digit()
+        && u.as_bytes()[3] != b'0')
 }
 
 /// Canonicalize the deepest ancestor that exists and re-append the rest.
@@ -811,5 +833,34 @@ mod tests {
         assert!(inside_root(&root, "J").is_err());
         assert!(inside_root(&root, "fine/x.frostcap").is_ok());
         let _ = std::fs::remove_dir(&link);
+    }
+
+    #[test]
+    fn windows_device_names_are_not_paths() {
+        let s = server();
+        for p in [
+            "Exports/NUL.mp4",
+            "Exports/com1.gif",
+            "Exports/CON",
+            "Exports/lpt9.txt.mp4",
+        ] {
+            assert!(inside_root(&s.root, p).is_err(), "{p}");
+        }
+        assert!(inside_root(&s.root, "Exports/console.mp4").is_ok());
+        assert!(inside_root(&s.root, "Exports/com10.mp4").is_ok());
+    }
+
+    #[test]
+    fn overwrite_only_replaces_files_under_exports() {
+        let mut s = server();
+        std::fs::create_dir_all(s.root.join("A.frostcap")).unwrap();
+        std::fs::write(s.root.join("old.mp4"), b"x").unwrap();
+        let r = tool(
+            &mut s,
+            "export",
+            json!({"projectDir":"A.frostcap","out":"old.mp4","overwrite":true}),
+        );
+        assert_eq!(r["result"]["isError"], true, "{r}");
+        assert!(s.backend.exported.is_empty());
     }
 }

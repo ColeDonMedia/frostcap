@@ -291,6 +291,28 @@ pub fn add_annotation(p: &mut Project, s: &AnnotationSpec) -> Result<(), String>
         ));
     }
 
+    if s.text.chars().count() > limits::MAX_ANNOTATION_TEXT {
+        return Err(format!(
+            "text may be at most {} characters",
+            limits::MAX_ANNOTATION_TEXT
+        ));
+    }
+    // Count before building: a long blink or pulse must not allocate what it will then refuse.
+    let planned = if s.kind == "pulse" {
+        (duration / motion_ms.max(1)).saturating_mul(6)
+    } else if motion == Some("blink") {
+        duration
+            .div_ceil(motion_ms.max(1))
+            .saturating_mul(if s.kind == "callout" { 3 } else { 2 })
+    } else {
+        0
+    };
+    if planned > MAX_NEW as u64 {
+        return Err(format!(
+            "that would add about {planned} annotations; one call may add at most {MAX_NEW} (use a longer motionMs)"
+        ));
+    }
+
     let mut proto = Annotation::default();
     if let Some(c) = &s.color {
         proto.color = Rgba(parse_hex(c).ok_or_else(|| "color must look like #RRGGBB".to_owned())?);
@@ -808,5 +830,39 @@ mod tests {
         later.start_ms = 4_000;
         later.end_ms = 6_000;
         add_annotation(&mut p, &later).unwrap();
+    }
+
+    #[test]
+    fn oversized_text_is_refused_before_anything_is_built() {
+        let mut p = sample();
+        let mut s = with_motion("text", "blink");
+        s.motion_ms = Some(MIN_MOTION_MS);
+        s.text = "x".repeat(limits::MAX_ANNOTATION_TEXT + 1);
+        let e = add_annotation(&mut p, &s).unwrap_err();
+        assert!(e.contains("text"), "{e}");
+    }
+
+    #[test]
+    fn a_blink_that_would_make_too_many_parts_is_refused_up_front() {
+        let mut p = sample();
+        p.duration_ms = 7_200_000;
+        let mut s = with_motion("callout", "blink");
+        s.start_ms = 0;
+        s.end_ms = 7_200_000;
+        s.motion_ms = Some(MIN_MOTION_MS);
+        let e = add_annotation(&mut p, &s).unwrap_err();
+        assert!(e.contains("one call may add at most"), "{e}");
+    }
+
+    #[test]
+    fn a_pulse_that_would_make_too_many_rings_is_refused_up_front() {
+        let mut p = sample();
+        p.duration_ms = 7_200_000;
+        let mut s = spec("pulse");
+        s.start_ms = 0;
+        s.end_ms = 7_200_000;
+        s.motion_ms = Some(MIN_MOTION_MS);
+        let e = add_annotation(&mut p, &s).unwrap_err();
+        assert!(e.contains("one call may add at most"), "{e}");
     }
 }
