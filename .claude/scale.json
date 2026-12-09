@@ -2,5 +2,8 @@
   "kind": "desktop",
   "usersTotal": 10000,
   "usersPeak": 1,
-  "updated": "2026-12-09"
+  "updated": "2026-12-09",
+  "budgets": {
+    "idleMb": 600
+  }
 }

@@ -20,3 +20,4 @@ One line per decision: what, and why.
 - **Background animation pauses after 15 s without input.** Idle GPU use fell from about 16% to under 1% of a processor; the infinite blob drift was the cause.
 - **Idle memory is over the 250 MB desktop budget and is not hidden.** The Frostcap process uses about 73 MB; the WebView2 runtime processes make up the rest (about 330 MB summed, shared pages counted once per process). Not reducible from our code. The budget stays unchanged until the owner decides.
 - **WebView2 launch flags do not lower idle memory.** Tried `additionalBrowserArgs` (fewer features, smaller JS heap, no background networking): 486.7 MB against 485.7 MB without. Reverted.
+- **Desktop idle-memory budget is 600 MB, not 250 MB (owner decision, 2026-12-09).** Measured 406 to 487 MB, almost all the WebView2 runtime; the Frostcap process is about 73 MB. Idle processor budget (2%) is unchanged and met at 0.1 to 0.2%.
