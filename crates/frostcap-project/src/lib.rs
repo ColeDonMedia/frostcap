@@ -1311,9 +1311,10 @@ fn is_reserved_device(stem: &str) -> bool {
         u.as_str(),
         "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
     ) || ((u.starts_with("COM") || u.starts_with("LPT"))
-        && u.len() == 4
-        && u.as_bytes()[3].is_ascii_digit()
-        && u.as_bytes()[3] != b'0')
+        && u.chars().count() == 4
+        && u.chars()
+            .nth(3)
+            .is_some_and(|c| c.is_ascii_digit() || matches!(c, '\u{b9}' | '\u{b2}' | '\u{b3}')))
 }
 
 fn check_basename(field: &str, s: &str, ext: &str) -> Result<()> {
@@ -1329,7 +1330,7 @@ fn check_basename_ext(field: &str, s: &str, exts: &[&str]) -> Result<()> {
         || s.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
         || s.chars().any(char::is_control)
         || s.ends_with(['.', ' '])
-        || is_reserved_device(stem.trim_end())
+        || is_reserved_device(stem.trim())
         || !Path::new(s)
             .extension()
             .is_some_and(|e| exts.iter().any(|x| e.eq_ignore_ascii_case(x)));
@@ -1920,6 +1921,10 @@ mod tests {
             ("screen", "COM1.mp4"),
             ("screen", "lpt9.mp4"),
             ("screen", "CONIN$.mp4"),
+            ("screen", "COM\u{b9}.mp4"),
+            ("screen", "lpt\u{b2}.mp4"),
+            ("screen", "COM0.mp4"),
+            ("screen", " NUL.mp4"),
             ("screen", "screen.mp4."),
             ("screen", "screen.mp4 "),
             ("screen", "screen.wav"),

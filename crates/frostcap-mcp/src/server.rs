@@ -129,7 +129,7 @@ impl<B: Backend> Server<B> {
             }
             Err(e) => {
                 // An error may quote a field of a project file somebody else made.
-                let e: String = e.chars().filter(|c| !c.is_control()).take(300).collect();
+                let e = clean_error(&e);
                 json!({ "isError": true, "content": [{ "type": "text", "text": e }] })
             }
         })
@@ -388,6 +388,19 @@ pub fn inside_root(root: &Path, p: &str) -> Result<PathBuf, String> {
 }
 
 /// Windows reserved device names (`NUL.mp4` opens the device, not a file).
+/// Error text for the client: no control, invisible or direction-changing
+/// characters, at most 300 characters.
+fn clean_error(e: &str) -> String {
+    e.chars()
+        .filter(|c| {
+            !c.is_control()
+                && !matches!(*c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+                    | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+        })
+        .take(300)
+        .collect()
+}
+
 fn is_device_name(stem: &str) -> bool {
     let u = stem.to_ascii_uppercase();
     matches!(
@@ -838,6 +851,13 @@ mod tests {
         assert!(inside_root(&root, "J").is_err());
         assert!(inside_root(&root, "fine/x.frostcap").is_ok());
         let _ = std::fs::remove_dir(&link);
+    }
+
+    #[test]
+    fn error_text_drops_invisible_and_direction_characters() {
+        let dirty = "a\u{200b}b\u{202e}c\u{2066}d\u{feff}e\u{2028}f\u{7}g";
+        assert_eq!(clean_error(dirty), "abcdefg");
+        assert_eq!(clean_error(&"x".repeat(900)).chars().count(), 300);
     }
 
     #[test]
