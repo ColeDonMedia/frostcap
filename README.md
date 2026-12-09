@@ -34,7 +34,7 @@
 - Automatic zoom that follows your clicks and typing (gentle, balanced or snappy), with every zoom editable on the timeline.
 - Timeline with trims, splits, undo/redo and keyboard shortcuts; real video and audio preview with a waveform.
 - Speed regions (0.25x to 4x) and "Suggest cuts", which proposes silent, idle stretches for you to accept or reject one by one.
-- Annotations: arrows, lines, text, rectangles, ellipses, highlights, spotlight, blur and pixelate, each with its own time range on the timeline.
+- Annotations: arrows, straight lines (draw them on the preview with the Line tool, edit them in the inspector), text, rectangles, ellipses, highlights, spotlight, blur and pixelate, each with its own time range on the timeline.
 - Smooth, resizable cursor with motion blur and click ripples, or hide it.
 - Backgrounds (gradients or your own image, with optional blur), padding, rounded corners, shadow and frames (none, minimal, Windows, macOS, laptop, phone).
 - Webcam bubble (circle, rounded or square, any corner, size and margin) with border, mirror, brightness/contrast/saturation, and green-screen removal with a colour, gradient, image or blurred background behind you.
@@ -47,6 +47,7 @@
 - 16:9, 9:16 and 1:1 presets, resolution and frame rate options, progress and cancel. Batch export writes several sizes and formats in one go. Falls back to software rendering when no GPU is available.
 
 **Principles**
+- Light on an idle PC: background animation pauses after 15 seconds without input, so an open Frostcap uses about 0.2% of a processor.
 - Free and MIT licensed: no watermarks, no paywalls, no account.
 - No network requests, no telemetry. Everything stays on your PC.
 - Only permissive open-source dependencies (checked in CI); no bundled codecs.
@@ -89,12 +90,15 @@ cargo build -p frostcap-mcp --release
 claude mcp add frostcap -- "C:\path\to\target\release\frostcap-mcp.exe"
 ```
 
-Tools: `list_sources`, `start_recording`, `stop_recording`, `recording_status`, `get_project`, `auto_zoom`, `add_caption`, `add_annotation` (arrows, lines, text, boxes, callouts, numbered badges, pulses, underlines, highlight, spotlight, blur; animated with `motion`: grow, draw, slide, pop, fade, blink), `cut`, `add_zoom`, `export` (MP4 or GIF).
+Tools: `list_sources`, `start_recording`, `stop_recording`, `recording_status`, `get_project`, `auto_zoom`, `add_zoom`, `add_caption`, `add_annotation`, `cut`, `export` (MP4 or GIF).
+
+**Animated shapes, lines and text** (`add_annotation`): arrow, line, text, rect, ellipse, highlight, spotlight, blur, pixelate, underline, callout (dark panel with outline and text), badge (numbered disc, for step-by-step guides) and pulse (rings spreading from a point, to draw the eye to a click). Animate the entrance with `motion`: `grow`, `draw` (lines, arrows, boxes), `slide`, `pop`, `fade`, or `blink`, over `motionMs`. Style with `color`, `strokeWidth`, `fill`, `fontSize`, `opacity`, `cornerRadius`, `strength`, `dim` and `fadeMs`. Positions are fractions (0 to 1) of the screen. Up to 8 shapes can show at once (a callout or badge counts as 3), so scenes stay readable.
 
 - Files stay under `%USERPROFILE%\Videos\Frostcap` (override with `FROSTCAP_MCP_ROOT`). Paths outside that folder, or containing `..`, are refused.
 - Clicks and typing: recordings track clicks and when keys are pressed, so `auto_zoom` follows both. Only the timing of key presses is kept; which keys were pressed is erased when the recording stops (so a typed password is never saved). Pass `typing: false` to `start_recording` to record no key timing.
 - Safe by default: the client cannot record the microphone or system audio (set `FROSTCAP_MCP_ALLOW_AUDIO=1` to allow it), sees window names as `(hidden)` (set `FROSTCAP_MCP_WINDOW_TITLES=1` to show them; titles then reach the AI client's context, and a web page title can carry text that tries to steer it, so enable this only with clients and pages you trust), cannot export over an existing file without `overwrite: true` (and then only inside `Exports/`), and can never write into a `.frostcap` project folder. Junctions and symlinks that lead out of the Frostcap folder are refused.
 - A recording stops by itself after `maxSeconds` (default 1800, at most 7200) or on a capture fault such as a full disk; `recording_status` and `stop_recording` then report why.
+- The connector validates everything it writes: errors quoted from a project file are shortened and stripped of control, invisible and direction-changing characters, and Windows device names (`NUL`, `COM1`, `COM¹` and so on) are refused as file names.
 - Frostcap does not click or type for you. For a prompt like "make a tutorial on signing in to WordPress", Claude drives the browser with its own tools while Frostcap records, then edits and exports.
 
 ## Privacy
