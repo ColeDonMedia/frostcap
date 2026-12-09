@@ -19,7 +19,7 @@ flowchart LR
 
 ### crates/ {#A-crates}
 
-64 files, 34319 lines (rs).
+64 files, 34344 lines (rs).
 Depends on: nothing else shown.
 Used by: nothing else shown.
 
