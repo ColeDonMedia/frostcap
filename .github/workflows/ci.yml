@@ -28,6 +28,7 @@ jobs:
   ui:
     name: UI (typecheck, test, build)
     runs-on: windows-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: ui
@@ -61,6 +62,7 @@ jobs:
   rust:
     name: Rust (fmt, clippy, test)
     runs-on: windows-latest
+    timeout-minutes: 20
     needs: ui
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -82,6 +84,7 @@ jobs:
   licenses:
     name: Third-party license inventory up to date
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -101,6 +104,7 @@ jobs:
     # cargo-deny-action is a Docker action, so it needs a Linux runner. deny.toml
     # restricts the graph to x86_64-pc-windows-msvc, so the result is the same.
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -42,6 +42,7 @@ env:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 45
     permissions:
       contents: read
     outputs:
@@ -70,6 +71,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
 
       - name: Check version matches the tag
         id: ver
@@ -141,6 +144,7 @@ jobs:
     # cargo-deny-action is a Docker action, so it needs a Linux runner. deny.toml
     # restricts the graph to x86_64-pc-windows-msvc, so the result is the same.
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: build
     permissions:
       contents: read
@@ -155,6 +159,7 @@ jobs:
 
   attest:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: [build, deny]
     permissions:
       id-token: write     # OIDC token for Sigstore signing
@@ -173,6 +178,7 @@ jobs:
 
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: [build, deny, attest]
     permissions:
       contents: write # create the draft release and upload assets
