@@ -26,7 +26,7 @@ First public release. Windows 10/11 x64; needs the Microsoft Edge WebView2 Runti
 - Automatic zoom that follows clicks and typing, editable on the timeline.
 - Timeline with trims, splits, undo/redo, waveform and keyboard shortcuts.
 - Speed regions (0.25x to 4x) and "Suggest cuts" for silent, idle stretches.
-- Annotations: arrows, text, rectangles, ellipses, highlights, spotlight, blur and pixelate.
+- Annotations: arrows, lines, text, rectangles, ellipses, highlights, spotlight, blur and pixelate.
 - Smooth, resizable cursor with motion blur and click ripples, or hide it.
 - Backgrounds (gradients or your own image, with optional blur), padding, rounded corners,
   shadow and frames (minimal, Windows, macOS, laptop, phone).

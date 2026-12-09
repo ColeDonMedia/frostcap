@@ -6,6 +6,7 @@
 mod edits;
 mod lines;
 mod server;
+mod shapes;
 
 #[cfg(windows)]
 mod backend;

@@ -34,7 +34,7 @@
 - Automatic zoom that follows your clicks and typing (gentle, balanced or snappy), with every zoom editable on the timeline.
 - Timeline with trims, splits, undo/redo and keyboard shortcuts; real video and audio preview with a waveform.
 - Speed regions (0.25x to 4x) and "Suggest cuts", which proposes silent, idle stretches for you to accept or reject one by one.
-- Annotations: arrows, text, rectangles, ellipses, highlights, spotlight, blur and pixelate, each with its own time range on the timeline.
+- Annotations: arrows, lines, text, rectangles, ellipses, highlights, spotlight, blur and pixelate, each with its own time range on the timeline.
 - Smooth, resizable cursor with motion blur and click ripples, or hide it.
 - Backgrounds (gradients or your own image, with optional blur), padding, rounded corners, shadow and frames (none, minimal, Windows, macOS, laptop, phone).
 - Webcam bubble (circle, rounded or square, any corner, size and margin) with border, mirror, brightness/contrast/saturation, and green-screen removal with a colour, gradient, image or blurred background behind you.
@@ -89,7 +89,7 @@ cargo build -p frostcap-mcp --release
 claude mcp add frostcap -- "C:\path\to\target\release\frostcap-mcp.exe"
 ```
 
-Tools: `list_sources`, `start_recording`, `stop_recording`, `recording_status`, `get_project`, `auto_zoom`, `add_caption`, `add_annotation` (arrows, text, boxes, highlight, spotlight, blur), `cut`, `add_zoom`, `export` (MP4 or GIF).
+Tools: `list_sources`, `start_recording`, `stop_recording`, `recording_status`, `get_project`, `auto_zoom`, `add_caption`, `add_annotation` (arrows, lines, text, boxes, callouts, numbered badges, pulses, underlines, highlight, spotlight, blur; animated with `motion`: grow, draw, slide, pop, fade, blink), `cut`, `add_zoom`, `export` (MP4 or GIF).
 
 - Files stay under `%USERPROFILE%\Videos\Frostcap` (override with `FROSTCAP_MCP_ROOT`). Paths outside that folder, or containing `..`, are refused.
 - Clicks and typing: recordings track clicks and when keys are pressed, so `auto_zoom` follows both. Only the timing of key presses is kept; which keys were pressed is erased when the recording stops (so a typed password is never saved). Pass `typing: false` to `start_recording` to record no key timing.

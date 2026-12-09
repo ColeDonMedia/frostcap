@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use std::path::{Component, Path, PathBuf};
 
-use crate::edits;
+use crate::{edits, shapes};
 use frostcap_project::Project;
 
 /// Capture and export side effects (real implementation in `backend.rs`).
@@ -100,7 +100,7 @@ impl<B: Backend> Server<B> {
                     "protocolVersion": version,
                     "capabilities": { "tools": {} },
                     "serverInfo": { "name": "frostcap-mcp", "version": env!("CARGO_PKG_VERSION") },
-                    "instructions": "Frostcap screen recorder and editor. Record with start_recording, drive the target app with your own tools, then stop_recording, edit (auto_zoom, add_caption, add_annotation, cut, add_zoom) and export. recording_status gives elapsedMs, the time to use for captions and annotations. Files stay under the Frostcap folder."
+                    "instructions": "Frostcap screen recorder and editor. Record with start_recording, drive the target app with your own tools, then stop_recording, edit (auto_zoom, add_caption, add_annotation, cut, add_zoom) and export. add_annotation draws arrows, lines, text, boxes, callouts, numbered badges and pulses, and can animate them in (grow, draw, slide, pop, fade, blink). recording_status gives elapsedMs, the time to use for captions and annotations. Files stay under the Frostcap folder."
                 }))
             }
             "ping" => Ok(json!({})),
@@ -219,7 +219,7 @@ impl<B: Backend> Server<B> {
             }
             "add_annotation" => {
                 let (start_ms, end_ms) = (num("startMs")?, num("endMs")?);
-                let spec = edits::AnnotationSpec {
+                let spec = shapes::AnnotationSpec {
                     kind: a["shape"].as_str().ok_or("shape is required")?.to_owned(),
                     start_ms,
                     end_ms,
@@ -231,8 +231,18 @@ impl<B: Backend> Server<B> {
                     y2: flt("y2", 0.0),
                     text: a["text"].as_str().unwrap_or("").to_owned(),
                     color: a["color"].as_str().map(str::to_owned),
+                    stroke_width: a["strokeWidth"].as_f64(),
+                    fill: a["fill"].as_bool(),
+                    opacity: a["opacity"].as_f64(),
+                    corner_radius: a["cornerRadius"].as_f64(),
+                    font_size: a["fontSize"].as_f64(),
+                    strength: a["strength"].as_f64(),
+                    dim: a["dim"].as_f64(),
+                    fade_ms: a["fadeMs"].as_u64(),
+                    motion: a["motion"].as_str().map(str::to_owned),
+                    motion_ms: a["motionMs"].as_u64(),
                 };
-                self.edit(a, |p| edits::add_annotation(p, &spec))
+                self.edit(a, |p| shapes::add_annotation(p, &spec))
             }
             "export" => {
                 let dir = self.project_dir(a)?;
@@ -398,7 +408,7 @@ fn tool_defs() -> Value {
         { "name": "add_caption", "description": "Add an on-screen caption between two times.", "inputSchema": obj(json!({ "projectDir": dir, "startMs": { "type": "integer" }, "endMs": { "type": "integer" }, "text": { "type": "string" } }), &["projectDir", "startMs", "endMs", "text"]) },
         { "name": "cut", "description": "Remove a time range from the output.", "inputSchema": obj(json!({ "projectDir": dir, "startMs": { "type": "integer" }, "endMs": { "type": "integer" } }), &["projectDir", "startMs", "endMs"]) },
         { "name": "add_zoom", "description": "Zoom into a point (x, y are 0..1 across the screen) between two times.", "inputSchema": obj(json!({ "projectDir": dir, "startMs": { "type": "integer" }, "endMs": { "type": "integer" }, "x": { "type": "number" }, "y": { "type": "number" }, "scale": { "type": "number", "description": "1 to 8, default 2" } }), &["projectDir", "startMs", "endMs"]) },
-        { "name": "add_annotation", "description": "Draw an arrow, text, box, highlight, spotlight or blur on the screen between two times. Positions are 0..1 across the screen (x, y = top-left or arrow start; w, h = size; x2, y2 = arrow end). Use blur or pixelate to hide private details.", "inputSchema": obj(json!({ "projectDir": dir, "shape": { "type": "string", "enum": ["arrow", "text", "rect", "ellipse", "highlight", "spotlight", "blur", "pixelate"] }, "startMs": { "type": "integer" }, "endMs": { "type": "integer" }, "x": { "type": "number" }, "y": { "type": "number" }, "w": { "type": "number" }, "h": { "type": "number" }, "x2": { "type": "number" }, "y2": { "type": "number" }, "text": { "type": "string", "description": "Required for shape text" }, "color": { "type": "string", "description": "#RRGGBB, default Frost Cyan" } }), &["projectDir", "shape", "startMs", "endMs"]) },
+        { "name": "add_annotation", "description": "Draw on the screen between two times. Shapes: arrow, line (x,y to x2,y2), text, rect, ellipse, highlight, spotlight, blur, pixelate (hide private details), underline (a line under the box x,y,w,h), callout (dark panel, outline and text in the box), badge (numbered disc: text is the number), pulse (rings spreading from x,y out to width w; motionMs is one ring's length). Positions are 0..1 across the screen: x,y = top-left, arrow/line start or pulse centre; w,h = size; x2,y2 = arrow/line end. Add motion to animate the entrance: grow, draw (lines, arrows, boxes), slide, pop, fade over motionMs (default 600), or blink (motionMs = one on/off cycle). Style: color #RRGGBB, strokeWidth 1-40, fill, fontSize 8-200, opacity 0-1, cornerRadius 0-200, strength (blur), dim (spotlight), fadeMs (soft edges; not with motion). At most 8 shapes can show at once; a callout or badge counts as 3 while it is on screen.", "inputSchema": obj(json!({ "projectDir": dir, "shape": { "type": "string", "enum": ["arrow", "line", "text", "rect", "ellipse", "highlight", "spotlight", "blur", "pixelate", "underline", "callout", "badge", "pulse"] }, "startMs": { "type": "integer" }, "endMs": { "type": "integer" }, "x": { "type": "number" }, "y": { "type": "number" }, "w": { "type": "number" }, "h": { "type": "number" }, "x2": { "type": "number" }, "y2": { "type": "number" }, "text": { "type": "string", "description": "Required for text, callout and badge" }, "color": { "type": "string", "description": "#RRGGBB, default Frost Cyan" }, "strokeWidth": { "type": "number" }, "fill": { "type": "boolean" }, "fontSize": { "type": "number" }, "opacity": { "type": "number" }, "cornerRadius": { "type": "number" }, "strength": { "type": "number" }, "dim": { "type": "number" }, "fadeMs": { "type": "integer" }, "motion": { "type": "string", "enum": ["grow", "draw", "slide", "pop", "fade", "blink"] }, "motionMs": { "type": "integer" } }), &["projectDir", "shape", "startMs", "endMs"]) },
         { "name": "export", "description": "Render the edited video to mp4 or gif under the Frostcap folder.", "inputSchema": obj(json!({ "projectDir": dir, "format": { "type": "string", "enum": ["mp4", "gif"] }, "out": { "type": "string", "description": "Output path inside the Frostcap folder (default Exports/<name>.<format>)" }, "overwrite": { "type": "boolean", "description": "Replace an existing output file (default false)" }, "width": { "type": "integer" }, "height": { "type": "integer" }, "fps": { "type": "integer" } }), &["projectDir"]) }
     ])
 }

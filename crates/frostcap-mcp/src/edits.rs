@@ -1,12 +1,11 @@
 //! Pure edit operations on a [`Project`]; the MCP tools load, call one of these, and save.
 
 use frostcap_project::{
-    Annotation, AnnotationKind, CaptionCue, Easing, NormPoint, Project, SegmentOrigin, TrimRange,
-    ZoomSegment,
+    CaptionCue, Easing, NormPoint, Project, SegmentOrigin, TrimRange, ZoomSegment,
 };
 use serde_json::{Value, json};
 
-fn check_range(p: &Project, start_ms: u64, end_ms: u64) -> Result<(), String> {
+pub(crate) fn check_range(p: &Project, start_ms: u64, end_ms: u64) -> Result<(), String> {
     if end_ms <= start_ms {
         return Err(format!(
             "endMs ({end_ms}) must be greater than startMs ({start_ms})"
@@ -84,93 +83,6 @@ pub fn add_zoom(
     Ok(())
 }
 
-/// What the client asks for: a shape over the screen between two times. Geometry is
-/// 0..1 across the screen content.
-pub struct AnnotationSpec {
-    pub kind: String,
-    pub start_ms: u64,
-    pub end_ms: u64,
-    pub x: f64,
-    pub y: f64,
-    pub w: f64,
-    pub h: f64,
-    pub x2: f64,
-    pub y2: f64,
-    pub text: String,
-    pub color: Option<String>,
-}
-
-fn parse_hex(s: &str) -> Option<[u8; 4]> {
-    let h = s.strip_prefix('#')?;
-    if h.len() != 6 || !h.is_ascii() {
-        return None;
-    }
-    let b = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
-    Some([b(0)?, b(2)?, b(4)?, 255])
-}
-
-/// Add an arrow, text, box, highlight, spotlight or blur between two times.
-pub fn add_annotation(p: &mut Project, a: &AnnotationSpec) -> Result<(), String> {
-    check_range(p, a.start_ms, a.end_ms)?;
-    let kind = match a.kind.as_str() {
-        "arrow" => AnnotationKind::Arrow,
-        "text" => AnnotationKind::Text,
-        "rect" => AnnotationKind::Rect,
-        "ellipse" => AnnotationKind::Ellipse,
-        "highlight" => AnnotationKind::Highlight,
-        "spotlight" => AnnotationKind::Spotlight,
-        "blur" => AnnotationKind::Blur,
-        "pixelate" => AnnotationKind::Pixelate,
-        other => {
-            return Err(format!(
-                "unknown shape {other:?} (arrow, text, rect, ellipse, highlight, spotlight, blur, pixelate)"
-            ));
-        }
-    };
-    for (name, v) in [
-        ("x", a.x),
-        ("y", a.y),
-        ("w", a.w),
-        ("h", a.h),
-        ("x2", a.x2),
-        ("y2", a.y2),
-    ] {
-        if !(0.0..=1.0).contains(&v) {
-            return Err(format!("{name} must be a number from 0 to 1"));
-        }
-    }
-    let text = a.text.trim();
-    if kind == AnnotationKind::Text && text.is_empty() {
-        return Err("a text annotation needs text".into());
-    }
-    let mut ann = Annotation {
-        id: format!("mcp-{}", p.edits.annotations.len() + 1),
-        kind,
-        start_ms: a.start_ms,
-        end_ms: a.end_ms,
-        x: a.x,
-        y: a.y,
-        w: a.w,
-        h: a.h,
-        x2: a.x2,
-        y2: a.y2,
-        text: text.to_owned(),
-        ..Annotation::default()
-    };
-    if let Some(c) = &a.color {
-        ann.color = frostcap_project::Rgba(
-            parse_hex(c).ok_or_else(|| "color must look like #RRGGBB".to_owned())?,
-        );
-    }
-    // Keep it only if the project's own rules accept it.
-    p.edits.annotations.push(ann);
-    if let Err(e) = p.validate() {
-        p.edits.annotations.pop();
-        return Err(e.to_string());
-    }
-    Ok(())
-}
-
 /// Short description of the project for the client.
 pub fn summary(p: &Project) -> Value {
     json!({
@@ -188,6 +100,7 @@ pub fn summary(p: &Project) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shapes::{AnnotationSpec, add_annotation};
 
     fn sample() -> Project {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -266,8 +179,7 @@ mod tests {
             h: 0.1,
             x2: 0.6,
             y2: 0.5,
-            text: String::new(),
-            color: None,
+            ..AnnotationSpec::default()
         }
     }
 
