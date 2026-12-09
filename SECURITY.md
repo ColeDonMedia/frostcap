@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Frostcap is pre-release. Until 1.0, only the **latest published release** (and the `main`
+Only the **latest published release** (and the `main`
 branch) receives security fixes. There are no backports to older versions.
 
 | Version | Supported |
