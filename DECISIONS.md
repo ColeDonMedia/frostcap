@@ -16,3 +16,6 @@ One line per decision: what, and why.
 - **Connector exports may overwrite only inside `Exports/`**, and only with `overwrite: true`.
 - **Text from a project file is untrusted.** Project names are capped at 80 characters and errors at 300, with control characters removed, before they reach the AI client.
 - **Windows device names are refused in every path segment** (CON, NUL, COM1-9, LPT1-9 and the superscript forms). Known gap, low risk: `frostcap-project`'s own `is_reserved_device` does not yet accept the superscript forms; the connector's check runs first.
+- **Release workflow cancels superseded branch runs but never a tag run.** `cancel-in-progress` is false for `refs/tags/*`, so a release in progress is not cut off.
+- **Background animation pauses after 15 s without input.** Idle GPU use fell from about 16% to under 1% of a processor; the infinite blob drift was the cause.
+- **Idle memory is over the 250 MB desktop budget and is not hidden.** The Frostcap process uses about 73 MB; the WebView2 runtime processes make up the rest (about 330 MB summed, shared pages counted once per process). Not reducible from our code. The budget stays unchanged until the owner decides.
