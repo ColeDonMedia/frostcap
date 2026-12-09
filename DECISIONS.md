@@ -12,3 +12,7 @@ One line per decision: what, and why.
 - **Motion plus `fadeMs` is an error.** The two both control opacity and would fight.
 - **Limits:** 8 annotations on screen at once (renderer), 500 per project, 240 per call. A call that would show more than 8 at once is refused.
 - **`Line` is a first-class annotation kind** in the project, renderer and UI. Callout, badge, pulse and underline are composites built from primitives, not new kinds.
+- **Typed key names are scrubbed on every way a connector recording ends** (stop, time limit, fault, shutdown, export). A failed scrub on a finished recording is an error to the client, never a silent success.
+- **Connector exports may overwrite only inside `Exports/`**, and only with `overwrite: true`.
+- **Text from a project file is untrusted.** Project names are capped at 80 characters and errors at 300, with control characters removed, before they reach the AI client.
+- **Windows device names are refused in every path segment** (CON, NUL, COM1-9, LPT1-9 and the superscript forms). Known gap, low risk: `frostcap-project`'s own `is_reserved_device` does not yet accept the superscript forms; the connector's check runs first.

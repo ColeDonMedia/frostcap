@@ -301,9 +301,13 @@ pub fn add_annotation(p: &mut Project, s: &AnnotationSpec) -> Result<(), String>
     let planned = if s.kind == "pulse" {
         (duration / motion_ms.max(1)).saturating_mul(6)
     } else if motion == Some("blink") {
-        duration
-            .div_ceil(motion_ms.max(1))
-            .saturating_mul(if s.kind == "callout" { 3 } else { 2 })
+        duration.div_ceil(motion_ms.max(1)).saturating_mul(
+            if matches!(s.kind.as_str(), "callout" | "badge") {
+                3
+            } else {
+                2
+            },
+        )
     } else {
         0
     };
