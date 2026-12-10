@@ -16,7 +16,7 @@ ab_glyph_rasterizer = { version = "0.1", default-features = false, features = ["
 gif = { version = "0.14", default-features = false, features = ["std"] }
 
 [target.'cfg(windows)'.dependencies]
-wgpu = { version = "30", default-features = false, features = ["std", "dx12", "wgsl"] }
+wgpu = { version = "31", default-features = false, features = ["std", "dx12", "wgsl"] }
 windows = { workspace = true, features = [
   "std",
   "Win32_Foundation",
