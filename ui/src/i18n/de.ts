@@ -196,7 +196,7 @@ export const de: Catalog = {
     "Fenstertitel können Dokumentnamen, E-Mail-Betreffs oder URLs enthalten. Standardmäßig aus: Der Rekorder speichert nur eine anonyme Fenster-ID (genug, damit der automatische Zoom Fensterwechsel erkennt).",
   "settings.offline": "Frostcap funktioniert offline: Aufnahmen, Projekte und Einstellungen bleiben auf diesem Computer. Keine Analysen, keine Netzwerkzugriffe.",
   "settings.about": "Info",
-  "settings.aboutMeta": "Version 0.1.0 · Kostenlos und Open Source (MIT)",
+  "settings.aboutMeta": "Version 0.2.0 · Kostenlos und Open Source (MIT)",
   "settings.aboutTagline": "Bildschirmaufnahme mit filmreifen Zooms, weichen Mauszeigern und Milchglas-Rahmen.",
   "settings.hotkeys": "Globale Aufnahme-Tastenkürzel",
   "settings.hotkeysUnavailable": "Globale Tastenkürzel sind nicht verfügbar.",

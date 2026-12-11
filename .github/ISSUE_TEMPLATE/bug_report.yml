@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: Frostcap version
-      placeholder: "0.1.0 (installer) / commit abc1234 (built from source)"
+      placeholder: "0.2.0 (installer) / commit abc1234 (built from source)"
     validations:
       required: true
   - type: input

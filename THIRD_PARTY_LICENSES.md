@@ -40,12 +40,12 @@ texts are printed once with the list of packages that ship them.
 
 ## First-party workspace crates (MIT)
 
-- `frostcap-core` 0.1.0 (MIT) - Frostcap capture, input-metadata, project format and auto-zoom core (no UI).
-- `frostcap-export` 0.1.0 (MIT) - Frostcap export orchestration: raw copy or baked render, cancel, atomic output.
-- `frostcap-mcp` 0.1.0 (MIT) - Frostcap MCP server: lets an MCP client (e.g. Claude) record, edit and export through local stdio. No network.
-- `frostcap-project` 0.1.0 (MIT) - Frostcap project.json schema, validation and loading (serde only, no OS code).
-- `frostcap-render` 0.1.0 (MIT) - Frostcap offline export renderer: MF decode -> wgpu (DX12) compositor -> MF H.264/AAC encode, plus GIF.
-- `frostcap` 0.1.0 (MIT) - Frostcap - free screen recorder and editor for Windows
+- `frostcap-core` 0.2.0 (MIT) - Frostcap capture, input-metadata, project format and auto-zoom core (no UI).
+- `frostcap-export` 0.2.0 (MIT) - Frostcap export orchestration: raw copy or baked render, cancel, atomic output.
+- `frostcap-mcp` 0.2.0 (MIT) - Frostcap MCP server: lets an MCP client (any AI assistant or agent) record, edit and export through local stdio. No network.
+- `frostcap-project` 0.2.0 (MIT) - Frostcap project.json schema, validation and loading (serde only, no OS code).
+- `frostcap-render` 0.2.0 (MIT) - Frostcap offline export renderer: MF decode -> wgpu (DX12) compositor -> MF H.264/AAC encode, plus GIF.
+- `frostcap` 0.2.0 (MIT) - Frostcap - free screen recorder and editor for Windows
 - `option-ext` 0.2.0 (MIT) - Frostcap MIT shim providing the OptionExt trait API (contains, map_or2, map_or_else2).
 
 ## 1. Rust crates linked into frostcap.exe

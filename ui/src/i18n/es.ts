@@ -196,7 +196,7 @@ export const es: Catalog = {
     "Los títulos de ventana pueden contener nombres de documentos, asuntos de correo o URL. Desactivado de forma predeterminada: el grabador solo guarda un identificador de ventana anónimo (suficiente para que el zoom automático detecte cambios de ventana).",
   "settings.offline": "Frostcap funciona sin conexión: las grabaciones, los proyectos y los ajustes se quedan en este equipo. Sin analítica ni conexiones de red.",
   "settings.about": "Acerca de",
-  "settings.aboutMeta": "Versión 0.1.0 · Libre y de código abierto (MIT)",
+  "settings.aboutMeta": "Versión 0.2.0 · Libre y de código abierto (MIT)",
   "settings.aboutTagline": "Grabación de pantalla con zooms cinematográficos, cursores suaves y marcos esmerilados.",
   "settings.hotkeys": "Atajos globales de grabación",
   "settings.hotkeysUnavailable": "Los atajos globales no están disponibles.",

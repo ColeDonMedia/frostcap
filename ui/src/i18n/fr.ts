@@ -196,7 +196,7 @@ export const fr: Catalog = {
     "Les titres de fenêtre peuvent contenir des noms de documents, des objets d’e-mails ou des URL. Désactivé par défaut : l’enregistreur ne conserve qu’un identifiant de fenêtre anonyme (suffisant pour que le zoom automatique détecte les changements de fenêtre).",
   "settings.offline": "Frostcap fonctionne hors ligne : les enregistrements, projets et paramètres restent sur cet ordinateur. Aucune analyse, aucune requête réseau.",
   "settings.about": "À propos",
-  "settings.aboutMeta": "Version 0.1.0 · Libre et open source (MIT)",
+  "settings.aboutMeta": "Version 0.2.0 · Libre et open source (MIT)",
   "settings.aboutTagline": "Enregistrement d’écran avec zooms cinématographiques, curseurs fluides et cadres givrés.",
   "settings.hotkeys": "Raccourcis d’enregistrement globaux",
   "settings.hotkeysUnavailable": "Les raccourcis globaux ne sont pas disponibles.",

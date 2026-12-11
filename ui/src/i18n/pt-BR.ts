@@ -196,7 +196,7 @@ export const ptBR: Catalog = {
     "Os títulos de janelas podem conter nomes de documentos, assuntos de e-mails ou URLs. Desativado por padrão: o gravador guarda apenas um identificador anônimo da janela (suficiente para o zoom automático perceber trocas de janela).",
   "settings.offline": "O Frostcap funciona offline: gravações, projetos e configurações ficam neste computador. Sem análises e sem conexões de rede.",
   "settings.about": "Sobre",
-  "settings.aboutMeta": "Versão 0.1.0 · Gratuito e de código aberto (MIT)",
+  "settings.aboutMeta": "Versão 0.2.0 · Gratuito e de código aberto (MIT)",
   "settings.aboutTagline": "Gravação de tela com zooms cinematográficos, cursores suaves e molduras foscas.",
   "settings.hotkeys": "Atalhos globais de gravação",
   "settings.hotkeysUnavailable": "Os atalhos globais não estão disponíveis.",

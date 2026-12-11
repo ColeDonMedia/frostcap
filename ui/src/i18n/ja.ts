@@ -196,7 +196,7 @@ export const ja: Catalog = {
     "ウィンドウタイトルには、ドキュメント名、メールの件名、URL などが含まれることがあります。既定ではオフで、匿名のウィンドウ ID だけを保存します (自動ズームがウィンドウの切り替えを検出するにはこれで十分です)。",
   "settings.offline": "Frostcap はオフラインで動作します。録画、プロジェクト、設定はこのパソコンの中だけに保存されます。分析もネットワーク通信もありません。",
   "settings.about": "このアプリについて",
-  "settings.aboutMeta": "バージョン 0.1.0 · 無料のオープンソース (MIT)",
+  "settings.aboutMeta": "バージョン 0.2.0 · 無料のオープンソース (MIT)",
   "settings.aboutTagline": "シネマティックなズーム、なめらかなカーソル、すりガラス風のフレームで画面を録画します。",
   "settings.hotkeys": "録画のグローバルホットキー",
   "settings.hotkeysUnavailable": "グローバルホットキーは利用できません。",

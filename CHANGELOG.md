@@ -4,6 +4,32 @@ All notable changes to Frostcap are listed here. Versions follow
 [semantic versioning](https://semver.org/); while below 1.0, a minor version adds features and
 a patch version fixes bugs.
 
+## [0.2.0] - 2026-12-09
+
+### Added
+- AI connector (`frostcap-mcp`): a local MCP server any MCP client can use to record, edit and
+  export. Tools cover sources, recording, auto-zoom that follows clicks and typing, zoom, cut,
+  captions, annotations and export.
+- Animated annotations through the connector: arrows, lines, text, boxes, callouts, numbered
+  badges, pulses and underlines, with grow, draw, slide, pop, fade and blink entrances.
+- Line annotation in the editor (draw on the preview, edit in the inspector).
+
+### Changed
+- Annotation end times are exclusive.
+- Background animation pauses after 15 seconds without input; idle processor use is about 0.2%.
+- Capture encodes on its own thread, fixing a possible stall; dropped frames are reported.
+- Export reuses buffers between frames.
+
+### Security
+- Connector: private data stays out of results by default (window names, thumbnails, audio),
+  key names are erased when a recording stops, paths stay under the Frostcap folder, Windows
+  device names are refused, and errors quoted from project files are shortened and stripped of
+  control and invisible characters.
+- Project files refuse the same device-name spellings.
+
+### Known issues
+- Idle memory is about 400 to 490 MB, almost all the WebView2 runtime.
+
 ## [0.1.0] - 2026-11-19
 
 First public release. Windows 10/11 x64; needs the Microsoft Edge WebView2 Runtime.
@@ -56,4 +82,5 @@ First public release. Windows 10/11 x64; needs the Microsoft Edge WebView2 Runti
 - Batch export avoids overwriting files it wrote in the same session, but can overwrite files
   with the same name from an earlier session.
 
+[0.2.0]: https://github.com/ColeDonMedia/frostcap/releases/tag/v0.2.0
 [0.1.0]: https://github.com/ColeDonMedia/frostcap/releases/tag/v0.1.0

@@ -13,11 +13,11 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-389AF5"></a>
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0752F1">
-  <a href="../../releases/latest"><img alt="Version: 0.1.0" src="https://img.shields.io/badge/version-0.1.0-4ED2FB"></a>
+  <a href="../../releases/latest"><img alt="Version: 0.2.0" src="https://img.shields.io/badge/version-0.2.0-4ED2FB"></a>
 </p>
 
-> **Status: 0.1.0, first release.** [Download it](../../releases/latest) or build from source.
-> Everything below is implemented and covered by tests; the app has not had broad real-world testing yet.
+> **Version 0.2.0.** [Download it](../../releases/latest) or build from source.
+> Everything below is implemented and covered by automated tests. Capture has been tried most on Windows 11 with one or two monitors; reports from other setups (Windows 10, three or more monitors, unusual GPUs) are welcome.
 
 ## Features
 
