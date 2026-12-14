@@ -55,6 +55,11 @@ async function attachListeners(set: (p: Partial<RecState>) => void) {
       const ph = useRecording.getState().phase;
       if (ph === "recording" || ph === "paused") set({ elapsedMs, phase: paused ? "paused" : "recording" });
       else set({ elapsedMs });
+      const limit = useApp.getState().settings.maxMinutes;
+      if (ph === "recording" && limit > 0 && elapsedMs >= limit * 60_000) {
+        app.showToast(t("rec.limitReached", { n: limit }), "warning");
+        void useRecording.getState().stop();
+      }
     }),
     backend.onRecordingWarning((i) => app.reportIssue(i, t("rec.warning"), "warning")),
     // Fatal errors arrive as recording://error followed by recording://stopped; the latter decides the outcome.

@@ -13,7 +13,7 @@ effects, annotations, speed regions, device frames, webcam bubble with green-scr
 ## Gaps that fit the project rules (ranked)
 1. Hardware encoder control (NVENC/AMF/QSV via Media Foundation hardware MFTs, rate control, B-frames, HEVC). M.
 2. Game / exclusive-fullscreen / DirectX capture (Bandicam, OBS). L.
-3. Scheduled or timed recording (FlashBack). S.
+3. Scheduled or timed recording (FlashBack). S. Stop-after limit shipped (Unreleased); start-at-time scheduling still open.
 4. 60 fps / 4K and HEVC export options; APNG and WebM output. S-M.
 5. Scrolling and still-image capture, plus a local "after capture" action (ShareX; no uploads). M.
 6. Extra overlays and audio regions (music, images). M.
