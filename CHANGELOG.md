@@ -4,6 +4,11 @@ All notable changes to Frostcap are listed here. Versions follow
 [semantic versioning](https://semver.org/); while below 1.0, a minor version adds features and
 a patch version fixes bugs.
 
+## [Unreleased]
+
+### Added
+- Recording time limit: stop automatically after 5, 15, 30, 60 or 120 minutes (Recorder options).
+
 ## [0.2.0] - 2026-12-09
 
 ### Added

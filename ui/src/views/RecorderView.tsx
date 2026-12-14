@@ -322,6 +322,22 @@ export default function RecorderView() {
           <Opt icon={<Timer size={16} />} label={t("recorder.countdown")} hint={t("recorder.countdownHint")} k="countdown" settings={settings} set={setSetting} />
           <div className="optrow">
             <span className="optrow__icon" aria-hidden="true">
+              <Timer size={16} />
+            </span>
+            <div className="optrow__text">
+              <Select<number>
+                label={t("recorder.limit")}
+                value={settings.maxMinutes}
+                onChange={(v) => setSetting("maxMinutes", v)}
+                options={[
+                  { value: 0, label: t("recorder.limitOff") },
+                  ...[5, 15, 30, 60, 120].map((n) => ({ value: n, label: t("recorder.limitOption", { n }) })),
+                ]}
+              />
+            </div>
+          </div>
+          <div className="optrow">
+            <span className="optrow__icon" aria-hidden="true">
               <Gauge size={16} />
             </span>
             <div className="optrow__text">

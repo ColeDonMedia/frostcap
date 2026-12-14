@@ -31,6 +31,8 @@ export interface Settings {
   /** Keep window titles in recordings (privacy: default off; titles are scrubbed after recording). */
   captureTitles: boolean;
   countdown: boolean;
+  /** Stop recording by itself after this many minutes; 0 = no limit. */
+  maxMinutes: number;
 }
 
 const DEFAULTS: Settings = {
@@ -48,6 +50,7 @@ const DEFAULTS: Settings = {
   keyCapture: "off",
   captureTitles: false,
   countdown: true,
+  maxMinutes: 0,
 };
 
 const KEY = "frostcap.settings.v1";
