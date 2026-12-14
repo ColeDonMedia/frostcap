@@ -485,7 +485,14 @@ mod tests {
     fn root() -> PathBuf {
         let base = std::env::var_os("CARGO_TARGET_DIR")
             .map(PathBuf::from)
-            .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"));
+            .unwrap_or_else(|| {
+                // No `..`: inside_root rejects an absolute root that contains one.
+                let ws = Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .ancestors()
+                    .nth(2)
+                    .unwrap();
+                ws.join("target")
+            });
         let r = base
             .join("test-tmp")
             .join(format!("frostcap-mcp-test-{}", std::process::id()));
