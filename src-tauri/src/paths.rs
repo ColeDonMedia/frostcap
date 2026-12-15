@@ -16,7 +16,7 @@ use frostcap_core::Error;
 use frostcap_core::project::{PROJECT_EXT, PROJECT_FILE, project_dir_of};
 
 /// Allowed export extensions.
-pub const EXPORT_EXTS: [&str; 2] = ["mp4", "gif"];
+pub const EXPORT_EXTS: [&str; 3] = ["mp4", "gif", "apng"];
 
 fn canon(p: &Path) -> Result<PathBuf, Error> {
     dunce_like(
@@ -143,7 +143,7 @@ impl PathPolicy {
             .unwrap_or_default();
         if !EXPORT_EXTS.contains(&ext.as_str()) {
             return Err(Error::InvalidPath(format!(
-                "export must be .mp4 or .gif, got {:?}",
+                "export must be .mp4, .gif or .apng, got {:?}",
                 out.display()
             )));
         }
@@ -716,8 +716,11 @@ mod import_tests {
         fs::write(proj.join(PROJECT_FILE), b"{}").unwrap();
         let a = root.join("a.mp4");
         let b = root.join("b.gif");
-        let ok = pol.batch_targets(&[a.clone(), b.clone()], &proj).unwrap();
-        assert_eq!(ok.len(), 2);
+        let c = root.join("c.apng");
+        let ok = pol
+            .batch_targets(&[a.clone(), b.clone(), c], &proj)
+            .unwrap();
+        assert_eq!(ok.len(), 3);
         assert!(pol.batch_targets(&[], &proj).is_err(), "empty");
         assert!(
             pol.batch_targets(&[a.clone(), a.clone()], &proj).is_err(),

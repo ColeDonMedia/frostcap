@@ -618,6 +618,7 @@ export const ja: Catalog = {
   "export.jobLabel": "{aspect} · {format}",
   "export.formatMp4": "MP4 (H.264)",
   "export.formatGif": "GIF",
+  "export.formatApng": "アニメーション PNG",
   "webcam.effectsNeedTrack": "見た目・グリーンバック・背景のエフェクトを使うには、Web カメラ付きで録画してください。",
   "timeline.suggestCountShort": {"other":"提案 {count} 件"},
   "timeline.acceptAllN": "すべて承認 ({count})",

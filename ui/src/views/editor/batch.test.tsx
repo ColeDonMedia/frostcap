@@ -56,6 +56,19 @@ describe("AV1 option", () => {
   });
 });
 
+describe("APNG option", () => {
+  it("is offered when listed and labelled", async () => {
+    await open(["mp4", "gif", "apng"]);
+    expect(formatLabels()).toEqual(["MP4 (H.264)", "GIF", "Animated PNG"]);
+  });
+  it("caps quality and fps like GIF", async () => {
+    await open(["mp4", "gif", "apng"]);
+    await click([...r.container.querySelectorAll("[aria-label=Format] [role=radio]")][2]);
+    const fps = [...r.container.querySelectorAll("[role=radio]")].map((e) => e.textContent);
+    expect(fps).not.toContain("60 fps");
+  });
+});
+
 describe("batch export", () => {
   it("sends one job per aspect x format inside the default output folder and shows each result", async () => {
     await open(["mp4", "gif", "av1"]);

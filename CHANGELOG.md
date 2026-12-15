@@ -8,6 +8,7 @@ a patch version fixes bugs.
 
 ### Added
 - Recording time limit: stop automatically after 5, 15, 30, 60 or 120 minutes (Recorder options).
+- Animated PNG (APNG) export: lossless, loops forever, no audio; capped at 30 fps and 1280 px like GIF. Also available through the connector (`format: "apng"`).
 - Scheduled start: "Start in" 1, 5, 15, 30 or 60 minutes; the usual 3-2-1 countdown still runs, and Frostcap must stay open.
 
 ## [0.2.0] - 2026-12-09

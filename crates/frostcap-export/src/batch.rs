@@ -40,13 +40,14 @@ pub struct Capabilities {
 }
 
 impl Capabilities {
-    /// Build from raw flags (GIF is always possible: it has its own encoder).
+    /// Build from raw flags (GIF and APNG are always possible: they have their own encoders).
     pub fn new(h264: bool, vp9: bool, av1: bool) -> Self {
         let mut formats = Vec::new();
         if h264 {
             formats.push(OutputFormat::Mp4);
         }
         formats.push(OutputFormat::Gif);
+        formats.push(OutputFormat::Apng);
         if av1 {
             formats.push(OutputFormat::Av1);
         }
@@ -208,6 +209,7 @@ mod tests {
         let some = Capabilities::new(true, false, true);
         assert!(check_encoders(&[job(OutputFormat::Av1)], &some).is_ok());
         assert!(check_encoders(&[job(OutputFormat::Gif)], &Capabilities::default()).is_ok());
+        assert!(check_encoders(&[job(OutputFormat::Apng)], &Capabilities::default()).is_ok());
         assert!(check_encoders(&[job(OutputFormat::Mp4)], &Capabilities::default()).is_err());
     }
 
@@ -215,14 +217,22 @@ mod tests {
     fn capabilities_list_the_usable_formats() {
         assert_eq!(
             Capabilities::new(true, false, false).formats,
-            [OutputFormat::Mp4, OutputFormat::Gif]
+            [OutputFormat::Mp4, OutputFormat::Gif, OutputFormat::Apng]
         );
         assert_eq!(
             Capabilities::new(true, true, true).formats,
-            [OutputFormat::Mp4, OutputFormat::Gif, OutputFormat::Av1]
+            [
+                OutputFormat::Mp4,
+                OutputFormat::Gif,
+                OutputFormat::Apng,
+                OutputFormat::Av1
+            ]
         );
         let v = serde_json::to_value(Capabilities::new(true, false, true)).unwrap();
-        assert_eq!(v["formats"], serde_json::json!(["mp4", "gif", "av1"]));
+        assert_eq!(
+            v["formats"],
+            serde_json::json!(["mp4", "gif", "apng", "av1"])
+        );
         assert_eq!(v["av1"], true);
     }
 

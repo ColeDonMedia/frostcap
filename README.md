@@ -43,7 +43,7 @@
 - Audio: per-track gain and mute, noise gate, high-pass filter and loudness normalisation for the mic.
 
 **Export**
-- GPU compositor (wgpu on DirectX 12) renders every edit into a new MP4 (H.264 + AAC through Windows Media Foundation, hardware encoder when available) or an animated GIF.
+- GPU compositor (wgpu on DirectX 12) renders every edit into a new MP4 (H.264 + AAC through Windows Media Foundation, hardware encoder when available) an animated GIF, or a lossless animated PNG.
 - AV1 export (in MP4) when your PC has an AV1 encoder.
 - 16:9, 9:16 and 1:1 presets, resolution and frame rate options, progress and cancel. Batch export writes several sizes and formats in one go. Falls back to software rendering when no GPU is available.
 
@@ -223,7 +223,7 @@ assets/brand/            logo master (logo.png) and source
 assets/screenshots/      README screenshots (demo data)
 crates/frostcap-project/ project.json types and validation (shared, serde only)
 crates/frostcap-core/    capture, audio, webcam, input metadata, recovery, auto-zoom, hotkeys (no UI)
-crates/frostcap-render/  export renderer: decode -> GPU compositor -> encode, GIF
+crates/frostcap-render/  export renderer: decode -> GPU compositor -> encode, GIF, APNG
 crates/frostcap-export/  export orchestration (validate, render or copy, atomic output)
 crates/frostcap-mcp/     MCP connector (stdio) so an AI client can record and edit
 crates/option-ext-shim/  MIT replacement for the MPL-2.0 option-ext crate

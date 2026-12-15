@@ -66,11 +66,11 @@ $env:FROSTCAP_UPDATE_FIXTURES='1'; cargo test -p frostcap --lib golden; Remove-I
 | `recover_project` | `path` | `Project` (`status: "recovered"`) |
 | `scrub_project` | `path`, `keys: bool`, `titles: bool` | `Project` (saved) |
 | `generate_auto_zoom` | `project`, `preset?: "gentle"\|"balanced"\|"snappy"` | `ZoomSegment[]` |
-| `export_project` | `path`, `preset?: {aspect,width,height,fps,format} \| "raw"\|"mp4_1080p"\|"mp4_4k"\|"web720p"`, `outPath` (.mp4/.gif), `jobId?` | `{ jobId, outPath, bytes, baked, preset, output? }` |
+| `export_project` | `path`, `preset?: {aspect,width,height,fps,format} \| "raw"\|"mp4_1080p"\|"mp4_4k"\|"web720p"`, `outPath` (.mp4/.gif/.apng), `jobId?` | `{ jobId, outPath, bytes, baked, preset, output? }` |
 | `cancel_export` | `jobId` | `bool` |
 | `pick_project` | – | path or `null` |
 | `pick_folder` | `title?` | path or `null` |
-| `pick_save_path` | `defaultName`, `ext` (`mp4`\|`gif`) | path or `null` |
+| `pick_save_path` | `defaultName`, `ext` (`mp4`\|`gif`\|`apng`) | path or `null` |
 | `reveal_in_folder` | `path` (project or export) | `null` |
 | `default_output_dir` | – | absolute path of `Videos\Frostcap` |
 | `hotkeys` | – | `{ chords: { action, chord, registered }[] }` (defaults `Ctrl+Alt+Shift+R` start/stop, `Ctrl+Alt+Shift+P` pause/resume) |
@@ -84,7 +84,7 @@ $env:FROSTCAP_UPDATE_FIXTURES='1'; cargo test -p frostcap --lib golden; Remove-I
 | `pick_image` | – | path or `null`. Native picker for `.png`/`.jpg`/`.jpeg`; the path becomes importable this session |
 | `import_background` | `projectPath`, `sourcePath` | `{ file }` (`background-<hash>.png\|jpg`, copied into the project). `sourcePath` must come from `pick_image` (or be inside `Videos\Frostcap`), `.png/.jpg/.jpeg`, <= 20 MiB; the project must be a non-recording project under the path policy. The imported file is added to the asset scope (that exact file) so the editor preview can load it |
 | `suggest_cuts` | `projectPath`, `options?: { rmsThresholdDb -100..0 (-45), minIdleMs 200..600000 (1500), marginMs 0..5000 (200), cursorMinPx 0.5..200 (3) }` | `{ ranges: { startMs, endMs }[] }` (cuts to remove; not applied or saved). Out-of-range options are rejected, not clamped |
-| `encoder_capabilities` | – | `{ h264, vp9, av1, formats: ("mp4"\|"gif"\|"av1")[] }`. `export_project` / `export_batch` reject a `format` that is not listed (e.g. `"av1"` without an AV1 encoder: "this PC has no AV1 encoder ...") |
+| `encoder_capabilities` | – | `{ h264, vp9, av1, formats: ("mp4"\|"gif"\|"apng"\|"av1")[] }`. `export_project` / `export_batch` reject a `format` that is not listed (e.g. `"av1"` without an AV1 encoder: "this PC has no AV1 encoder ...") |
 | `export_batch` | `projectPath`, `jobs: { preset, outPath }[]` (1..8; `preset` as in `export_project`), `jobId?` | `{ jobId, results: { index, outPath, ok, bytes?, output?, error?: {code,message} }[] }`, one per job in order; a failed job does not fail the others. Every `outPath` goes through the export target policy and no two may be the same file; nothing starts if any is refused. Progress uses `export://progress` with an extra `jobIndex`; `cancel_export(jobId)` cancels the whole batch. Successful outputs are remembered like `export_project` outputs |
 
 `CaptureSource` (tagged by `kind`): `{kind:"primaryMonitor"}`,

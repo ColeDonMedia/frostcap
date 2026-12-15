@@ -32,9 +32,9 @@ texts are printed once with the list of packages that ship them.
 
 ## Summary
 
-- Rust crates linked into frostcap.exe: **171**
+- Rust crates linked into frostcap.exe: **179**
 - Rust crates used only by other workspace members (not yet in frostcap.exe): **0**
-- Rust build-time-only crates (proc-macros, build scripts, codegen, dev): **97**
+- Rust build-time-only crates (proc-macros, build scripts, codegen, dev): **89**
 - npm production packages (bundled into the UI): **13**
 - npm development packages (build tools, not distributed): **106**
 
@@ -50,11 +50,12 @@ texts are printed once with the list of packages that ship them.
 
 ## 1. Rust crates linked into frostcap.exe
 
-MIT OR Apache-2.0: 97 · MIT: 19 · Apache-2.0 OR MIT: 17 · Unicode-3.0: 15 · Apache-2.0: 3 · Unlicense OR MIT: 3 · BSD-3-Clause: 2 · Unlicense/MIT: 2 · (MIT OR Apache-2.0) AND Unicode-3.0: 1 · Apache-2.0 / MIT: 1 · Apache-2.0 AND MIT: 1 · Apache-2.0/MIT: 1 · BSD-2-Clause OR Apache-2.0 OR MIT: 1 · BSD-3-Clause AND MIT: 1 · BSD-3-Clause/MIT: 1 · CC0-1.0 OR MIT-0 OR Apache-2.0: 1 · ISC: 1 · MIT OR Apache-2.0 OR Zlib: 1 · MIT/Apache-2.0: 1 · Zlib: 1 · Zlib OR Apache-2.0 OR MIT: 1
+MIT OR Apache-2.0: 101 · MIT: 20 · Apache-2.0 OR MIT: 17 · Unicode-3.0: 15 · Apache-2.0: 3 · Unlicense OR MIT: 3 · BSD-3-Clause: 2 · MIT OR Zlib OR Apache-2.0: 2 · Unlicense/MIT: 2 · (MIT OR Apache-2.0) AND Unicode-3.0: 1 · 0BSD OR MIT OR Apache-2.0: 1 · Apache-2.0 / MIT: 1 · Apache-2.0 AND MIT: 1 · Apache-2.0/MIT: 1 · BSD-2-Clause OR Apache-2.0 OR MIT: 1 · BSD-3-Clause AND MIT: 1 · BSD-3-Clause/MIT: 1 · CC0-1.0 OR MIT-0 OR Apache-2.0: 1 · ISC: 1 · MIT OR Apache-2.0 OR Zlib: 1 · MIT/Apache-2.0: 1 · Zlib: 1 · Zlib OR Apache-2.0 OR MIT: 1
 
 | Crate / package | Version | License (SPDX) | Source |
 |---|---|---|---|
 | ab_glyph_rasterizer | 0.1.10 | Apache-2.0 | <https://github.com/alexheretic/ab-glyph> |
+| adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | <https://github.com/oyvindln/adler2> |
 | aho-corasick | 1.1.5 | Unlicense OR MIT | <https://github.com/BurntSushi/aho-corasick> |
 | alloc-no-stdlib | 3.0.0 | BSD-3-Clause | <https://github.com/dropbox/rust-alloc-no-stdlib> |
 | alloc-stdlib | 0.3.0 | BSD-3-Clause | <https://github.com/dropbox/rust-alloc-no-stdlib> |
@@ -73,6 +74,7 @@ MIT OR Apache-2.0: 97 · MIT: 19 · Apache-2.0 OR MIT: 17 · Unicode-3.0: 15 · 
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | <https://github.com/rust-lang/cfg-if> |
 | codespan-reporting | 0.13.1 | Apache-2.0 | <https://github.com/brendanzab/codespan> |
 | cookie | 0.18.4 | MIT OR Apache-2.0 | <https://github.com/SergioBenitez/cookie-rs> |
+| crc32fast | 1.5.6 | MIT OR Apache-2.0 | <https://github.com/srijs/rust-crc32fast> |
 | crossbeam-channel | 0.5.17 | MIT OR Apache-2.0 | <https://github.com/crossbeam-rs/crossbeam> |
 | crossbeam-deque | 0.8.8 | MIT OR Apache-2.0 | <https://github.com/crossbeam-rs/crossbeam> |
 | crossbeam-epoch | 0.9.21 | MIT OR Apache-2.0 | <https://github.com/crossbeam-rs/crossbeam> |
@@ -86,6 +88,8 @@ MIT OR Apache-2.0: 97 · MIT: 19 · Apache-2.0 OR MIT: 17 · Unicode-3.0: 15 · 
 | either | 1.19.0 | MIT OR Apache-2.0 | <https://github.com/rayon-rs/either> |
 | equivalent | 1.0.3 | Apache-2.0 OR MIT | <https://github.com/indexmap-rs/equivalent> |
 | erased-serde | 0.4.11 | MIT OR Apache-2.0 | <https://github.com/dtolnay/erased-serde> |
+| fdeflate | 0.3.7 | MIT OR Apache-2.0 | <https://github.com/image-rs/fdeflate> |
+| flate2 | 1.1.11 | MIT OR Apache-2.0 | <https://github.com/rust-lang/flate2-rs> |
 | fnv | 1.0.7 | Apache-2.0 / MIT | <https://github.com/servo/rust-fnv> |
 | foldhash | 0.2.0 | Zlib | <https://github.com/orlp/foldhash> |
 | form_urlencoded | 1.2.3 | MIT OR Apache-2.0 | <https://github.com/servo/rust-url> |
@@ -121,6 +125,8 @@ MIT OR Apache-2.0: 97 · MIT: 19 · Apache-2.0 OR MIT: 17 · Unicode-3.0: 15 · 
 | log | 0.4.35 | MIT OR Apache-2.0 | <https://github.com/rust-lang/log> |
 | memchr | 2.8.4 | Unlicense OR MIT | <https://github.com/BurntSushi/memchr> |
 | mime | 0.3.18 | MIT OR Apache-2.0 | <https://github.com/hyperium/mime> |
+| miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 | <https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide> |
+| miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 | <https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide> |
 | muda | 0.20.0 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/muda> |
 | naga-types | 30.0.2 | MIT OR Apache-2.0 | <https://github.com/gfx-rs/wgpu> |
 | naga | 30.0.2 | MIT OR Apache-2.0 | <https://github.com/gfx-rs/wgpu> |
@@ -135,6 +141,7 @@ MIT OR Apache-2.0: 97 · MIT: 19 · Apache-2.0 OR MIT: 17 · Unicode-3.0: 15 · 
 | phf | 0.13.1 | MIT | <https://github.com/rust-phf/rust-phf> |
 | pin-project-lite | 0.2.19 | Apache-2.0 OR MIT | <https://github.com/taiki-e/pin-project-lite> |
 | plist | 1.10.5 | MIT | <https://github.com/ebarnard/rust-plist/> |
+| png | 0.18.1 | MIT OR Apache-2.0 | <https://github.com/image-rs/image-png> |
 | potential_utf | 0.1.6 | Unicode-3.0 | <https://github.com/unicode-org/icu4x> |
 | powerfmt | 0.2.1 | MIT OR Apache-2.0 | <https://github.com/jhpratt/powerfmt> |
 | presser | 0.3.1 | MIT OR Apache-2.0 | <https://github.com/EmbarkStudios/presser> |
@@ -159,6 +166,7 @@ MIT OR Apache-2.0: 97 · MIT: 19 · Apache-2.0 OR MIT: 17 · Unicode-3.0: 15 · 
 | serde-untagged | 0.1.9 | MIT OR Apache-2.0 | <https://github.com/dtolnay/serde-untagged> |
 | serde | 1.0.230 | MIT OR Apache-2.0 | <https://github.com/serde-rs/serde> |
 | serialize-to-javascript | 0.1.2 | MIT OR Apache-2.0 | <https://github.com/chippers/serialize-to-javascript> |
+| simd-adler32 | 0.3.10 | MIT | <https://github.com/mcountryman/simd-adler32> |
 | siphasher | 1.0.5 | MIT OR Apache-2.0 | <https://github.com/jedisct1/rust-siphash> |
 | smallvec | 1.16.6 | MIT OR Apache-2.0 | <https://github.com/smallvec/smallvec> |
 | softbuffer | 0.4.8 | MIT OR Apache-2.0 | <https://github.com/rust-windowing/softbuffer> |
@@ -238,11 +246,10 @@ _None._
 Proc-macros, build-script dependencies, code generators and dev-dependencies. Entries marked
 **(MPL-2.0, build-time only)** are the narrow exceptions described in the notes.
 
-MIT OR Apache-2.0: 45 · MIT: 25 · Apache-2.0 OR MIT: 11 · MPL-2.0: 4 · Unicode-3.0: 3 · MIT OR Zlib OR Apache-2.0: 2 · MIT/Apache-2.0: 2 · 0BSD OR MIT OR Apache-2.0: 1 · BSD-2-Clause OR Apache-2.0 OR MIT: 1 · MIT OR Apache-2.0 OR Zlib: 1 · Unlicense OR MIT: 1 · Zlib OR Apache-2.0 OR MIT: 1
+MIT OR Apache-2.0: 41 · MIT: 24 · Apache-2.0 OR MIT: 11 · MPL-2.0: 4 · Unicode-3.0: 3 · MIT/Apache-2.0: 2 · BSD-2-Clause OR Apache-2.0 OR MIT: 1 · MIT OR Apache-2.0 OR Zlib: 1 · Unlicense OR MIT: 1 · Zlib OR Apache-2.0 OR MIT: 1
 
 | Crate / package | Version | License (SPDX) | Source |
 |---|---|---|---|
-| adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | <https://github.com/oyvindln/adler2> |
 | autocfg | 1.5.1 | Apache-2.0 OR MIT | <https://github.com/cuviper/autocfg> |
 | bit-set | 0.8.0 | Apache-2.0 OR MIT | <https://github.com/contain-rs/bit-set> |
 | bit-vec | 0.8.0 | Apache-2.0 OR MIT | <https://github.com/contain-rs/bit-vec> |
@@ -257,7 +264,6 @@ MIT OR Apache-2.0: 45 · MIT: 25 · Apache-2.0 OR MIT: 11 · MPL-2.0: 4 · Unico
 | cfg_aliases | 0.2.2 | MIT | <https://github.com/katharostech/cfg_aliases> |
 | const-oid | 0.10.3 | Apache-2.0 OR MIT | <https://github.com/RustCrypto/formats> |
 | cpufeatures | 0.3.2 | MIT OR Apache-2.0 | <https://github.com/RustCrypto/utils> |
-| crc32fast | 1.5.6 | MIT OR Apache-2.0 | <https://github.com/srijs/rust-crc32fast> |
 | crypto-common | 0.2.2 | MIT OR Apache-2.0 | <https://github.com/RustCrypto/traits> |
 | cssparser-macros **(MPL-2.0, build-time only)** | 0.7.1 | MPL-2.0 | <https://github.com/servo/rust-cssparser> |
 | cssparser **(MPL-2.0, build-time only)** | 0.37.0 | MPL-2.0 | <https://github.com/servo/rust-cssparser> |
@@ -275,9 +281,7 @@ MIT OR Apache-2.0: 45 · MIT: 25 · Apache-2.0 OR MIT: 11 · MPL-2.0: 4 · Unico
 | dyn-clone | 1.0.20 | MIT OR Apache-2.0 | <https://github.com/dtolnay/dyn-clone> |
 | embed-resource | 3.0.12 | MIT | <https://github.com/nabijaczleweli/rust-embed-resource> |
 | fastrand | 2.5.0 | Apache-2.0 OR MIT | <https://github.com/smol-rs/fastrand> |
-| fdeflate | 0.3.7 | MIT OR Apache-2.0 | <https://github.com/image-rs/fdeflate> |
 | find-msvc-tools | 0.1.18 | MIT OR Apache-2.0 | <https://github.com/rust-lang/cc-rs> |
-| flate2 | 1.1.11 | MIT OR Apache-2.0 | <https://github.com/rust-lang/flate2-rs> |
 | getrandom | 0.4.4 | MIT OR Apache-2.0 | <https://github.com/rust-random/getrandom> |
 | hashbrown | 0.12.3 | MIT OR Apache-2.0 | <https://github.com/rust-lang/hashbrown> |
 | heck | 0.5.0 | MIT OR Apache-2.0 | <https://github.com/withoutboats/heck> |
@@ -288,13 +292,10 @@ MIT OR Apache-2.0: 45 · MIT: 25 · Apache-2.0 OR MIT: 11 · MPL-2.0: 4 · Unico
 | indexmap | 1.9.3 | Apache-2.0 OR MIT | <https://github.com/bluss/indexmap> |
 | litrs | 1.1.0 | MIT OR Apache-2.0 | <https://github.com/LukasKalbertodt/litrs> |
 | markup5ever | 0.39.0 | MIT OR Apache-2.0 | <https://github.com/servo/html5ever> |
-| miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 | <https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide> |
-| miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 | <https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide> |
 | new_debug_unreachable | 1.0.6 | MIT | <https://github.com/mbrubeck/rust-debug-unreachable> |
 | phf_codegen | 0.13.1 | MIT | <https://github.com/rust-phf/rust-phf> |
 | phf_generator | 0.13.1 | MIT | <https://github.com/rust-phf/rust-phf> |
 | phf_macros | 0.13.1 | MIT | <https://github.com/rust-phf/rust-phf> |
-| png | 0.18.1 | MIT OR Apache-2.0 | <https://github.com/image-rs/image-png> |
 | precomputed-hash | 0.1.1 | MIT | <https://github.com/emilio/precomputed-hash> |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | <https://github.com/dtolnay/proc-macro2> |
 | quote | 1.0.47 | MIT OR Apache-2.0 | <https://github.com/dtolnay/quote> |
@@ -311,7 +312,6 @@ MIT OR Apache-2.0: 45 · MIT: 25 · Apache-2.0 OR MIT: 11 · MPL-2.0: 4 · Unico
 | servo_arc | 0.4.3 | MIT OR Apache-2.0 | <https://github.com/servo/stylo> |
 | sha2 | 0.11.3 | MIT OR Apache-2.0 | <https://github.com/RustCrypto/hashes> |
 | shlex | 2.0.1 | MIT OR Apache-2.0 | <https://github.com/comex/rust-shlex> |
-| simd-adler32 | 0.3.10 | MIT | <https://github.com/mcountryman/simd-adler32> |
 | static_vcruntime | 3.0.0 | MIT OR Apache-2.0 OR Zlib | <https://github.com/ChrisDenton/static_vcruntime> |
 | string_cache_codegen | 0.6.1 | MIT OR Apache-2.0 | <https://github.com/servo/string-cache> |
 | string_cache | 0.9.0 | MIT OR Apache-2.0 | <https://github.com/servo/string-cache> |
@@ -433,7 +433,7 @@ MIT: 56 · Apache-2.0: 23 · Apache-2.0 OR MIT: 12 · MPL-2.0: 12 · BSD-2-Claus
 | @typescript/typescript-win32-arm64 _(optional, not installed on this platform)_ | 7.0.2 | Apache-2.0 |  |
 | @typescript/typescript-win32-x64 | 7.0.2 | Apache-2.0 | <https://github.com/microsoft/TypeScript> |
 | @vitejs/plugin-react | 6.3.1 | MIT | <https://github.com/vitejs/vite-plugin-react> |
-| @vitest/mocker | 5.1.2 | MIT | <https://github.com/vitest-dev/vitest> |
+| @vitest/mocker _(optional, not installed on this platform)_ | 5.1.2 | MIT |  |
 | @vitest/spy | 5.1.2 | MIT | <https://github.com/vitest-dev/vitest> |
 | assertion-error | 2.0.1 | MIT | <https://github.com/chaijs/assertion-error> |
 | buffer-image-size | 0.6.4 | MIT | <https://github.com/evidentpoint/buffer-image-size> |
@@ -460,7 +460,7 @@ MIT: 56 · Apache-2.0: 23 · Apache-2.0 OR MIT: 12 · MPL-2.0: 12 · BSD-2-Claus
 | lightningcss | 1.33.0 | MPL-2.0 | <https://github.com/parcel-bundler/lightningcss> |
 | magic-string | 1.4.5 | MIT | <https://github.com/Rich-Harris/magic-string> |
 | nanoid | 3.3.20 | MIT | <https://github.com/ai/nanoid> |
-| napi-windows-process-start-time | 0.1.0 | MIT | <https://github.com/sapphi-red/napi-windows-process-start-time> |
+| napi-windows-process-start-time _(optional, not installed on this platform)_ | 0.1.0 | MIT |  |
 | obug | 3.0.0 | MIT | <https://github.com/sxzz/obug> |
 | picocolors | 1.1.1 | ISC | <https://github.com/alexeyraspopov/picocolors> |
 | picomatch | 4.0.7 | MIT | <https://github.com/micromatch/picomatch> |

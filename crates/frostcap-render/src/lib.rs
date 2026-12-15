@@ -29,6 +29,7 @@
 
 #![warn(missing_docs)]
 
+pub mod apngenc;
 pub mod audio;
 pub mod background;
 pub mod error;
@@ -86,6 +87,8 @@ pub enum OutputFormat {
     Mp4,
     /// Animated GIF (fps and size capped).
     Gif,
+    /// Lossless animated PNG (`.apng`; fps and size capped like GIF, no audio).
+    Apng,
     /// AV1 + AAC in MP4. Needs an AV1 encoder MFT (`mf::encoder_caps().av1`);
     /// Media Foundation has no WebM muxer, so this is the container Windows offers.
     Av1,
@@ -167,7 +170,7 @@ impl ExportPreset {
             }
         };
         let mut fps = self.fps.clamp(1, 120);
-        if self.format == OutputFormat::Gif {
+        if matches!(self.format, OutputFormat::Gif | OutputFormat::Apng) {
             fps = fps.min(GIF_MAX_FPS);
             let k = (GIF_MAX_EDGE as f64 / w.max(h)).min(1.0);
             w *= k;
@@ -314,6 +317,22 @@ mod tests {
             (h264.width, h264.height, h264.fps)
         );
         assert!(av1.bitrate < h264.bitrate && av1.bitrate >= 1_000_000);
+    }
+
+    #[test]
+    fn apng_is_a_lossless_image_format_capped_like_gif() {
+        let p: ExportPreset = serde_json::from_str(r#"{"format":"apng"}"#).unwrap();
+        assert_eq!(p.format, OutputFormat::Apng);
+        assert!(!OutputFormat::Apng.is_mp4_container());
+        let a = ExportPreset {
+            width: 1920,
+            height: 1080,
+            fps: 60,
+            format: OutputFormat::Apng,
+            ..Default::default()
+        }
+        .resolve((2560, 1440));
+        assert_eq!((a.width, a.height, a.fps), (1280, 720, 30));
     }
 
     #[test]

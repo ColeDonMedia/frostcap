@@ -636,6 +636,7 @@ export const en = {
   "export.jobLabel": "{aspect} · {format}",
   "export.formatMp4": "MP4 (H.264)",
   "export.formatGif": "GIF",
+  "export.formatApng": "Animated PNG",
   "webcam.effectsNeedTrack": "Record with a webcam to use the look, green screen and background effects.",
   "timeline.suggestCountShort": {"one":"{count} suggested cut","other":"{count} suggested cuts"},
   "timeline.acceptAllN": "Accept all ({count})",

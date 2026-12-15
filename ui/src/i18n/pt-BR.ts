@@ -618,6 +618,7 @@ export const ptBR: Catalog = {
   "export.jobLabel": "{aspect} · {format}",
   "export.formatMp4": "MP4 (H.264)",
   "export.formatGif": "GIF",
+  "export.formatApng": "PNG animado",
   "webcam.effectsNeedTrack": "Grave com uma webcam para usar os efeitos de aparência, tela verde e fundo.",
   "timeline.suggestCountShort": {"one":"{count} corte sugerido","other":"{count} cortes sugeridos"},
   "timeline.acceptAllN": "Aceitar todos ({count})",

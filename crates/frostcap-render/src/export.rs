@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+use crate::apngenc::ApngWriter;
 use crate::error::{RenderError, Result};
 use crate::gifenc::GifWriter;
 use crate::gpu::{Compositor, Gpu, Readback};
@@ -397,6 +398,7 @@ impl Drop for Decoder {
 enum Sink {
     Mp4(Mp4Writer),
     Gif(GifWriter),
+    Apng(ApngWriter),
 }
 
 enum EncMsg {
@@ -452,6 +454,7 @@ impl Encoder {
                 )
                 .map(Sink::Mp4),
                 OutputFormat::Gif => GifWriter::create(&path, r.width, r.height).map(Sink::Gif),
+                OutputFormat::Apng => ApngWriter::create(&path, r.width, r.height).map(Sink::Apng),
             };
             let mut sink = match created {
                 Ok(s) => s,
@@ -487,6 +490,7 @@ impl Encoder {
                         }
                     }
                     Sink::Gif(g) => g.push(&data, tag as f64 * 1000.0 / r.fps as f64)?,
+                    Sink::Apng(g) => g.push(&data, tag as f64 * 1000.0 / r.fps as f64)?,
                 }
                 let _ = btx.try_send(data);
             }
@@ -507,6 +511,7 @@ impl Encoder {
                     m.finish()
                 }
                 Sink::Gif(g) => g.finish(out_ms),
+                Sink::Apng(g) => g.finish(out_ms),
             }
         });
         Self {
@@ -574,7 +579,7 @@ impl Drop for Encoder {
 pub struct BatchJob {
     /// Output preset.
     pub preset: ExportPreset,
-    /// Destination file (`.mp4` / `.gif`), written atomically.
+    /// Destination file (`.mp4` / `.gif` / `.apng`), written atomically.
     pub out_path: PathBuf,
 }
 
@@ -960,7 +965,7 @@ fn run_group(
         let lay = math::layout(w as f64, h as f64, src.0 as f64, src.1 as f64, p);
         let max_lod = (src.0 as f64 / lay.content.w.max(1.0)).log2().max(0.0);
         let levels = max_lod.ceil() as u32 + 2;
-        let readback = if r.format == OutputFormat::Gif {
+        let readback = if matches!(r.format, OutputFormat::Gif | OutputFormat::Apng) {
             Readback::Rgba
         } else {
             Readback::Nv12

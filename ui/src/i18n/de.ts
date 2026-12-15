@@ -618,6 +618,7 @@ export const de: Catalog = {
   "export.jobLabel": "{aspect} · {format}",
   "export.formatMp4": "MP4 (H.264)",
   "export.formatGif": "GIF",
+  "export.formatApng": "Animiertes PNG",
   "webcam.effectsNeedTrack": "Nimm mit einer Webcam auf, um Aussehen, Greenscreen und Hintergrundeffekte zu nutzen.",
   "timeline.suggestCountShort": { "one": "{count} Vorschlag", "other": "{count} Vorschläge" },
   "timeline.acceptAllN": "Alle übernehmen ({count})",

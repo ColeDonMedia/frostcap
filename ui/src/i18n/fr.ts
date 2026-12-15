@@ -618,6 +618,7 @@ export const fr: Catalog = {
   "export.jobLabel": "{aspect} · {format}",
   "export.formatMp4": "MP4 (H.264)",
   "export.formatGif": "GIF",
+  "export.formatApng": "PNG animé",
   "webcam.effectsNeedTrack": "Enregistrez avec une webcam pour utiliser les effets d’aspect, de fond vert et d’arrière-plan.",
   "timeline.suggestCountShort": {"one":"{count} coupe suggérée","other":"{count} coupes suggérées"},
   "timeline.acceptAllN": "Tout accepter ({count})",
