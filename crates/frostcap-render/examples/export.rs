@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! cargo run --release -p frostcap-render --example export -- <project.frostcap> <out.mp4|gif>
-//!     [--aspect 16:9|9:16|1:1|source] [--size WxH] [--fps N] [--gif]
+//!     [--aspect 16:9|9:16|1:1|source] [--size WxH] [--fps N] [--gif|--apng]
 //!     [--demo-edits] [--verify] [--sw-codecs]
 //! ```
 //! `--demo-edits` adds (in memory only) a 2x zoom over the middle half of the
@@ -85,6 +85,8 @@ fn main() {
         fps: val("--fps").and_then(|f| f.parse().ok()).unwrap_or(60),
         format: if flag("--gif") {
             OutputFormat::Gif
+        } else if flag("--apng") {
+            OutputFormat::Apng
         } else {
             OutputFormat::Mp4
         },

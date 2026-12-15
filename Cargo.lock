@@ -1025,8 +1025,10 @@ name = "frostcap-render"
 version = "0.2.0"
 dependencies = [
  "ab_glyph_rasterizer",
+ "crc32fast",
  "frostcap-project",
  "gif",
+ "png",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

@@ -11,10 +11,10 @@ On the editing side it matches or beats the free and open-source field: auto-zoo
 effects, annotations, speed regions, device frames, webcam bubble with green-screen removal, per-track audio.
 
 ## Gaps that fit the project rules (ranked)
-1. Hardware encoder control (NVENC/AMF/QSV via Media Foundation hardware MFTs, rate control, B-frames, HEVC). M.
+1. Hardware encoder control (NVENC/AMF/QSV via Media Foundation hardware MFTs, rate control, B-frames, HEVC). M. Deferred: hardware is already tried first with a software fallback, and rate-control settings cannot be verified on NVIDIA, AMD and Intel from one machine.
 2. Game / exclusive-fullscreen / DirectX capture (Bandicam, OBS). L.
-3. Scheduled or timed recording (FlashBack). S. Stop-after limit shipped (Unreleased); start-at-time scheduling still open.
-4. 60 fps / 4K and HEVC export options; APNG and WebM output. S-M.
+3. Scheduled or timed recording (FlashBack). Done: stop-after limit and start-in-N-minutes (Unreleased). A start at a clock time while Frostcap is closed would need a background service or Task Scheduler entry; not planned.
+4. HEVC export (open) and APNG output (done: `apngenc`, lossless, GIF-style caps). S-M. 60 fps and 4K export already exist (presets in `frostcap-export`). WebM is not possible: Media Foundation has no WebM muxer (AV1 in MP4 is offered instead). HEVC needs an encoder MFT that some PCs only get from the Microsoft Store HEVC extension; not verified here, so offer it only when `encoder_caps` finds one. APNG needs a permissive Rust encoder, not Media Foundation.
 5. Scrolling and still-image capture, plus a local "after capture" action (ShareX; no uploads). M.
 6. Extra overlays and audio regions (music, images). M.
 

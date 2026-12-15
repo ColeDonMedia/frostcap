@@ -67,12 +67,13 @@ export function ExportSheet({ aspect: initialAspect, onClose }: { aspect: Aspect
     if (caps && format === "av1" && !caps.formats.includes("av1")) setFormat("mp4");
   }, [caps, format]);
   /** Formats the encoder supports; AV1 only when the backend lists it. */
-  const formats: ExportFormat[] = (caps?.formats ?? ["mp4", "gif"]).filter((f): f is ExportFormat => f === "mp4" || f === "gif" || f === "av1");
+  const formats: ExportFormat[] = (caps?.formats ?? ["mp4", "gif"]).filter((f): f is ExportFormat => f === "mp4" || f === "gif" || f === "apng" || f === "av1");
 
   const running = job?.status === "running" || batchRunning;
   const raw = quality === "raw";
   const duration = outputDuration(project);
-  const gif = format === "gif";
+  const gif = format === "gif" || format === "apng";
+  const ext = format === "gif" ? "gif" : format === "apng" ? "apng" : "mp4";
   // GIF: <= 24 fps and <= 1080 short edge (backend caps further).
   useEffect(() => {
     if (gif) {
@@ -81,7 +82,7 @@ export function ExportSheet({ aspect: initialAspect, onClose }: { aspect: Aspect
     }
   }, [gif]);
   // Picked path must match the format's extension.
-  useEffect(() => setOutPath((p) => (p && !p.toLowerCase().endsWith(`.${format === "gif" ? "gif" : "mp4"}`) ? null : p)), [format]);
+  useEffect(() => setOutPath((p) => (p && !p.toLowerCase().endsWith(`.${ext}`) ? null : p)), [ext]);
 
   const d = raw ? { width: project.media.width, height: project.media.height } : dims(aspect, quality);
   const preset: OutputPreset | "raw" = raw ? "raw" : { aspect, width: d.width, height: d.height, fps, format };
@@ -139,7 +140,7 @@ export function ExportSheet({ aspect: initialAspect, onClose }: { aspect: Aspect
   /** The backend only accepts export targets chosen in its save dialog. */
   const choose = async (): Promise<string | null> => {
     try {
-      const p = await backend.pickSavePath(safeName, format === "gif" ? "gif" : "mp4");
+      const p = await backend.pickSavePath(safeName, ext);
       if (p) setOutPath(p);
       return p;
     } catch (e) {
@@ -272,11 +273,16 @@ export function ExportSheet({ aspect: initialAspect, onClose }: { aspect: Aspect
             value={format}
             onChange={setFormat}
             disabled={running || raw || batch}
-            options={formats.map((f) => ({ value: f, label: t(f === "mp4" ? "export.formatMp4" : f === "gif" ? "export.formatGif" : "export.av1") }))}
+            options={formats.map((f) => ({ value: f, label: t(f === "mp4" ? "export.formatMp4" : f === "gif" ? "export.formatGif" : f === "apng" ? "export.formatApng" : "export.av1") }))}
           />
           {caps && !caps.formats.includes("av1") && (
             <span className="field__hint" data-testid="av1-hint">
               {t("export.av1Hint")}
+            </span>
+          )}
+          {format === "apng" && !batch && (
+            <span className="field__hint" data-testid="apng-hint">
+              {t("export.apngHint")}
             </span>
           )}
           {batch && <span className="field__hint">{t("export.batchMode")}</span>}

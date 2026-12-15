@@ -14,6 +14,8 @@ thiserror.workspace = true
 frostcap-project.workspace = true
 ab_glyph_rasterizer = { version = "0.1", default-features = false, features = ["std"] }
 gif = { version = "0.14", default-features = false, features = ["std"] }
+png = { version = "0.18", default-features = false }
+crc32fast = { version = "1", default-features = false, features = ["std"] }
 
 [target.'cfg(windows)'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["std", "dx12", "wgsl"] }

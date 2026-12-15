@@ -327,7 +327,7 @@ const COMMANDS: Record<string, (a: Record<string, unknown>) => unknown> = {
   },
 
   async encoder_capabilities() {
-    return { h264: true, av1: false, vp9: false, formats: ["mp4", "gif"] };
+    return { h264: true, av1: false, vp9: false, formats: ["mp4", "gif", "apng"] };
   },
   async pick_image() {
     return "C:\\Users\\demo\\Pictures\\wallpaper.png";

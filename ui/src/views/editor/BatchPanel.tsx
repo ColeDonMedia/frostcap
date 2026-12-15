@@ -7,7 +7,7 @@ import { t, type MessageKey } from "../../i18n";
 import type { AspectPreset, ExportFormat } from "../../types";
 
 const ASPECTS: AspectPreset[] = ["16:9", "9:16", "1:1"];
-const FORMAT_KEY: Record<ExportFormat, MessageKey> = { mp4: "export.formatMp4", gif: "export.formatGif", av1: "export.av1" };
+const FORMAT_KEY: Record<ExportFormat, MessageKey> = { mp4: "export.formatMp4", gif: "export.formatGif", apng: "export.formatApng", av1: "export.av1" };
 const MAX_JOBS = 8;
 
 type Row = { aspect: AspectPreset; format: ExportFormat; job: BatchJob; status: "waiting" | "running" | "done" | "error"; progress: number; bytes?: number; message?: string };
@@ -97,11 +97,11 @@ export function BatchPanel({
     const sep = base.includes("\\") ? "\\" : "/";
     const used = new Set<string>(exported);
     const list: Row[] = combos.map(([aspect, format]) => {
-      const ext = format === "gif" ? "gif" : "mp4";
+      const ext = format === "gif" ? "gif" : format === "apng" ? "apng" : "mp4";
       let out = `${base.replace(/[\\/]+$/, "")}${sep}${name}-${aspect.replace(":", "x")}-${format}.${ext}`;
-      for (let n = 2; used.has(out.toLowerCase()); n++) out = out.replace(/(-\d+)?\.(mp4|gif)$/, `-${n}.${ext}`);
+      for (let n = 2; used.has(out.toLowerCase()); n++) out = out.replace(/(-\d+)?\.(mp4|gif|apng)$/, `-${n}.${ext}`);
       used.add(out.toLowerCase());
-      const gif = format === "gif";
+      const gif = format === "gif" || format === "apng";
       const d = dims(aspect, gif ? Math.min(quality, 720) : quality);
       return { aspect, format, job: { outPath: out, preset: { aspect, width: d.width, height: d.height, fps: gif ? Math.min(fps, 24) : fps, format } }, status: "waiting", progress: 0 };
     });
@@ -133,7 +133,7 @@ export function BatchPanel({
       {combos.length === 0 && <span className="field__hint">{t("export.batchPickOne")}</span>}
       {tooMany && (
         <span className="field__error" role="alert">
-          {t("export.batchTooMany")}
+          {t("export.batchTooMany", { max: MAX_JOBS, count: combos.length })}
         </span>
       )}
       {dir && <span className="field__hint">{t("export.batchFolder", { dir })}</span>}

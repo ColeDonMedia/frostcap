@@ -154,11 +154,11 @@ impl Backend for Live {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         let mut preset = OutputPreset::default();
-        if out
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("gif"))
-        {
+        let ext = out.extension().and_then(|e| e.to_str()).unwrap_or("");
+        if ext.eq_ignore_ascii_case("gif") {
             preset.format = OutputFormat::Gif;
+        } else if ext.eq_ignore_ascii_case("apng") {
+            preset.format = OutputFormat::Apng;
         }
         if let Some(w) = a["width"].as_u64() {
             preset.width = w.min(7680) as u32 & !1;

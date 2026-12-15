@@ -376,7 +376,7 @@ export interface WireOutputPreset {
   width: number;
   height: number;
   fps: number;
-  format: "mp4" | "gif" | "av1";
+  format: "mp4" | "gif" | "apng" | "av1";
 }
 
 /** `export_project` `preset` argument (untagged). */

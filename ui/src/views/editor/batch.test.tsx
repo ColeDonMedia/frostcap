@@ -56,6 +56,25 @@ describe("AV1 option", () => {
   });
 });
 
+describe("APNG option", () => {
+  it("is offered when listed and labelled", async () => {
+    await open(["mp4", "gif", "apng"]);
+    expect(formatLabels()).toEqual(["MP4 (H.264)", "GIF", "Animated PNG"]);
+  });
+  it("explains the lossless trade-off when chosen", async () => {
+    await open(["mp4", "gif", "apng"]);
+    expect(r.container.querySelector('[data-testid="apng-hint"]')).toBeNull();
+    await click([...r.container.querySelectorAll("[aria-label=Format] [role=radio]")][2]);
+    expect(r.container.querySelector('[data-testid="apng-hint"]')?.textContent).toContain("lossless");
+  });
+  it("caps quality and fps like GIF", async () => {
+    await open(["mp4", "gif", "apng"]);
+    await click([...r.container.querySelectorAll("[aria-label=Format] [role=radio]")][2]);
+    const fps = [...r.container.querySelectorAll("[role=radio]")].map((e) => e.textContent);
+    expect(fps).not.toContain("60 fps");
+  });
+});
+
 describe("batch export", () => {
   it("sends one job per aspect x format inside the default output folder and shows each result", async () => {
     await open(["mp4", "gif", "av1"]);
@@ -86,7 +105,7 @@ describe("batch export", () => {
     await click(r.container.querySelector('[role=switch][aria-label="Export several versions at once"]'));
     const boxes = [...r.container.querySelectorAll<HTMLElement>('[data-testid="batch-panel"] [role=checkbox]')];
     for (const b of boxes) if (b.getAttribute("aria-checked") !== "true") await click(b); // 3 aspects x 3 formats = 9
-    expect(r.container.textContent).toContain("at most 8 files");
+    expect(r.container.textContent).toContain("at most 8 files; 9 are selected");
     expect(r.container.querySelector<HTMLButtonElement>('[data-testid="batch-start"]')!.disabled).toBe(true);
   });
 });

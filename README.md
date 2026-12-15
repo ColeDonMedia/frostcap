@@ -25,6 +25,7 @@
 - Record a whole monitor, all monitors at once, a single window, or a region you draw, with a 3-2-1 countdown. The yellow Windows capture border can be turned off (Frostcap asks to confirm).
 - Frostcap's own windows are hidden from your recordings. HDR monitors are tone-mapped to normal SDR video.
 - Webcam, microphone and system audio, each on its own track, all on one clock (with drift correction for long sessions).
+- Start now or schedule a start in 1 to 60 minutes, and stop automatically after a time limit.
 - Pause and resume (paused spans are cut from every track). Global hotkeys: Ctrl+Alt+Shift+R start/stop, Ctrl+Alt+Shift+P pause (configurable).
 - Cursor path, clicks and window focus are recorded alongside the video so the cursor and zooms can be re-rendered later.
 - Optional keystroke capture for a key overlay: off by default; "shortcuts only" or "all keys" (with a password warning).
@@ -42,7 +43,7 @@
 - Audio: per-track gain and mute, noise gate, high-pass filter and loudness normalisation for the mic.
 
 **Export**
-- GPU compositor (wgpu on DirectX 12) renders every edit into a new MP4 (H.264 + AAC through Windows Media Foundation, hardware encoder when available) or an animated GIF.
+- GPU compositor (wgpu on DirectX 12) renders every edit into a new MP4 (H.264 + AAC through Windows Media Foundation, hardware encoder when available) an animated GIF, or a lossless animated PNG.
 - AV1 export (in MP4) when your PC has an AV1 encoder.
 - 16:9, 9:16 and 1:1 presets, resolution and frame rate options, progress and cancel. Batch export writes several sizes and formats in one go. Falls back to software rendering when no GPU is available.
 
@@ -222,7 +223,7 @@ assets/brand/            logo master (logo.png) and source
 assets/screenshots/      README screenshots (demo data)
 crates/frostcap-project/ project.json types and validation (shared, serde only)
 crates/frostcap-core/    capture, audio, webcam, input metadata, recovery, auto-zoom, hotkeys (no UI)
-crates/frostcap-render/  export renderer: decode -> GPU compositor -> encode, GIF
+crates/frostcap-render/  export renderer: decode -> GPU compositor -> encode, GIF, APNG
 crates/frostcap-export/  export orchestration (validate, render or copy, atomic output)
 crates/frostcap-mcp/     MCP connector (stdio) so an AI client can record and edit
 crates/option-ext-shim/  MIT replacement for the MPL-2.0 option-ext crate

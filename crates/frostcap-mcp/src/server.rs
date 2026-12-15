@@ -264,8 +264,9 @@ impl<B: Backend> Server<B> {
         if let Some(f) = format
             && f != "mp4"
             && f != "gif"
+            && f != "apng"
         {
-            return Err("format must be mp4 or gif".into());
+            return Err("format must be mp4, gif or apng".into());
         }
         let Some(o) = a["out"].as_str() else {
             let stem = dir.file_stem().and_then(|s| s.to_str()).unwrap_or("export");
@@ -285,8 +286,8 @@ impl<B: Backend> Server<B> {
             .and_then(|e| e.to_str())
             .map(str::to_ascii_lowercase);
         match ext.as_deref() {
-            Some("mp4" | "gif") => {}
-            _ => return Err("out must end in .mp4 or .gif".into()),
+            Some("mp4" | "gif" | "apng") => {}
+            _ => return Err("out must end in .mp4, .gif or .apng".into()),
         }
         if let (Some(f), Some(e)) = (format, ext.as_deref())
             && f != e
@@ -449,7 +450,7 @@ fn tool_defs() -> Value {
         { "name": "cut", "description": "Remove a time range from the output.", "inputSchema": obj(json!({ "projectDir": dir, "startMs": { "type": "integer" }, "endMs": { "type": "integer" } }), &["projectDir", "startMs", "endMs"]) },
         { "name": "add_zoom", "description": "Zoom into a point (x, y are 0..1 across the screen) between two times.", "inputSchema": obj(json!({ "projectDir": dir, "startMs": { "type": "integer" }, "endMs": { "type": "integer" }, "x": { "type": "number" }, "y": { "type": "number" }, "scale": { "type": "number", "description": "1 to 8, default 2" } }), &["projectDir", "startMs", "endMs"]) },
         { "name": "add_annotation", "description": "Draw on the screen between two times. Shapes: arrow, line (x,y to x2,y2), text, rect, ellipse, highlight, spotlight, blur, pixelate (hide private details), underline (a line under the box x,y,w,h), callout (dark panel, outline and text in the box), badge (numbered disc: text is the number), pulse (rings spreading from x,y out to width w; motionMs is one ring's length). Positions are 0..1 across the screen: x,y = top-left, arrow/line start or pulse centre; w,h = size; x2,y2 = arrow/line end. Add motion to animate the entrance: grow, draw (lines, arrows, boxes), slide, pop, fade over motionMs (default 600), or blink (motionMs = one on/off cycle). Style: color #RRGGBB, strokeWidth 1-40, fill, fontSize 8-200, opacity 0-1, cornerRadius 0-200, strength (blur), dim (spotlight), fadeMs (soft edges; not with motion). At most 8 shapes can show at once; a callout or badge counts as 3 while it is on screen.", "inputSchema": obj(json!({ "projectDir": dir, "shape": { "type": "string", "enum": ["arrow", "line", "text", "rect", "ellipse", "highlight", "spotlight", "blur", "pixelate", "underline", "callout", "badge", "pulse"] }, "startMs": { "type": "integer" }, "endMs": { "type": "integer" }, "x": { "type": "number" }, "y": { "type": "number" }, "w": { "type": "number" }, "h": { "type": "number" }, "x2": { "type": "number" }, "y2": { "type": "number" }, "text": { "type": "string", "description": "Required for text, callout and badge" }, "color": { "type": "string", "description": "#RRGGBB, default Frost Cyan" }, "strokeWidth": { "type": "number" }, "fill": { "type": "boolean" }, "fontSize": { "type": "number" }, "opacity": { "type": "number" }, "cornerRadius": { "type": "number" }, "strength": { "type": "number" }, "dim": { "type": "number" }, "fadeMs": { "type": "integer" }, "motion": { "type": "string", "enum": ["grow", "draw", "slide", "pop", "fade", "blink"] }, "motionMs": { "type": "integer" } }), &["projectDir", "shape", "startMs", "endMs"]) },
-        { "name": "export", "description": "Render the edited video to mp4 or gif under the Frostcap folder.", "inputSchema": obj(json!({ "projectDir": dir, "format": { "type": "string", "enum": ["mp4", "gif"] }, "out": { "type": "string", "description": "Output path inside the Frostcap folder (default Exports/<name>.<format>)" }, "overwrite": { "type": "boolean", "description": "Replace an existing output file (default false)" }, "width": { "type": "integer" }, "height": { "type": "integer" }, "fps": { "type": "integer" } }), &["projectDir"]) }
+        { "name": "export", "description": "Render the edited video to mp4, gif or apng (animated PNG) under the Frostcap folder.", "inputSchema": obj(json!({ "projectDir": dir, "format": { "type": "string", "enum": ["mp4", "gif", "apng"] }, "out": { "type": "string", "description": "Output path inside the Frostcap folder (default Exports/<name>.<format>)" }, "overwrite": { "type": "boolean", "description": "Replace an existing output file (default false)" }, "width": { "type": "integer" }, "height": { "type": "integer" }, "fps": { "type": "integer" } }), &["projectDir"]) }
     ])
 }
 
@@ -791,6 +792,13 @@ mod tests {
             &mut s,
             "export",
             json!({"projectDir":"F.frostcap","out":"Exports/g.GIF"}),
+        );
+        assert_ne!(r["result"]["isError"], true, "{r}");
+        // Animated PNG is a third format.
+        let r = tool(
+            &mut s,
+            "export",
+            json!({"projectDir":"F.frostcap","out":"Exports/h.apng","format":"apng"}),
         );
         assert_ne!(r["result"]["isError"], true, "{r}");
     }

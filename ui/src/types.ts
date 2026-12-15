@@ -344,7 +344,7 @@ export interface RecentProject {
 
 export type AspectPreset = "16:9" | "9:16" | "1:1";
 /** `av1` (AV1 + AAC in MP4) is only offered when `encoder_capabilities().formats` lists it. */
-export type ExportFormat = "mp4" | "gif" | "av1";
+export type ExportFormat = "mp4" | "gif" | "apng" | "av1";
 export type ExportPresetId = WireLegacyPreset;
 export type OutputPreset = WireOutputPreset;
 

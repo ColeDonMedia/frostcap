@@ -4,7 +4,8 @@
     "av1": false,
     "formats": [
       "mp4",
-      "gif"
+      "gif",
+      "apng"
     ],
     "h264": true,
     "vp9": false
