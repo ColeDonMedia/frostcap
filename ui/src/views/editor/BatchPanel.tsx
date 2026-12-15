@@ -133,7 +133,7 @@ export function BatchPanel({
       {combos.length === 0 && <span className="field__hint">{t("export.batchPickOne")}</span>}
       {tooMany && (
         <span className="field__error" role="alert">
-          {t("export.batchTooMany")}
+          {t("export.batchTooMany", { max: MAX_JOBS, count: combos.length })}
         </span>
       )}
       {dir && <span className="field__hint">{t("export.batchFolder", { dir })}</span>}

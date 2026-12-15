@@ -280,6 +280,11 @@ export function ExportSheet({ aspect: initialAspect, onClose }: { aspect: Aspect
               {t("export.av1Hint")}
             </span>
           )}
+          {format === "apng" && !batch && (
+            <span className="field__hint" data-testid="apng-hint">
+              {t("export.apngHint")}
+            </span>
+          )}
           {batch && <span className="field__hint">{t("export.batchMode")}</span>}
           <ToggleRow label={t("export.batchToggle")} checked={batch} onChange={setBatch} />
         </div>
