@@ -156,7 +156,8 @@ export const useRecording = create<RecState>((set, get) => ({
     scheduleTimer = setTimeout(() => {
       scheduleTimer = null;
       set({ scheduledAt: null });
-      void get().start(source, { forceCountdown: true });
+      // The source on screen when the timer fires wins over the one scheduled.
+      void get().start(get().source ?? source, { forceCountdown: true });
     }, ms);
   },
 

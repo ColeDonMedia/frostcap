@@ -386,7 +386,7 @@ export default function RecorderView() {
             transition={softSpring}
             style={{ marginTop: 6 }}
           >
-            <Circle size={16} fill="currentColor" aria-hidden="true" />
+            {scheduledAt === null && <Circle size={16} fill="currentColor" aria-hidden="true" />}
             {scheduledAt !== null ? t("recorder.cancelSchedule") : busy ? t("recorder.recording") : delay > 0 ? t("recorder.schedule") : t("recorder.start")}
           </m.button>
           {scheduledAt !== null && (

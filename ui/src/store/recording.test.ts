@@ -181,6 +181,29 @@ describe("scheduled start", () => {
     }
   });
 
+  it("records the source selected when the timer fires, not when it was scheduled", async () => {
+    const { vi } = await import("vitest");
+    vi.useFakeTimers();
+    try {
+      const started: { source?: { id?: string } }[] = [];
+      __setInvoke(async (cmd, args) => {
+        if (cmd === "start_recording") {
+          started.push(args as never);
+          return { projectDir: "C:\\v\\S.frostcap", canvas: { width: 1, height: 1 }, startMs: 1 } as never;
+        }
+        return null as never;
+      });
+      const other = { ...src, id: "other-source", wire: { kind: "allDisplays" } } as typeof src;
+      useRecording.getState().setSource(src);
+      useRecording.getState().scheduleStart(src, 1);
+      useRecording.getState().setSource(other);
+      await vi.advanceTimersByTimeAsync(60_000 + 3000);
+      expect(JSON.stringify(started[0])).toContain("allDisplays");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("cancelSchedule prevents the start", async () => {
     const { vi } = await import("vitest");
     vi.useFakeTimers();
