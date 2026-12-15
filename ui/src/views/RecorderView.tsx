@@ -45,6 +45,10 @@ export default function RecorderView() {
   const setSetting = useApp((s) => s.setSetting);
   const phase = useRecording((s) => s.phase);
   const start = useRecording((s) => s.start);
+  const scheduledAt = useRecording((s) => s.scheduledAt);
+  const scheduleStart = useRecording((s) => s.scheduleStart);
+  const cancelSchedule = useRecording((s) => s.cancelSchedule);
+  const [delay, setDelay] = useState(0);
   const reportIssue = useApp((s) => s.reportIssue);
   const showToast = useApp((s) => s.showToast);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -338,6 +342,22 @@ export default function RecorderView() {
           </div>
           <div className="optrow">
             <span className="optrow__icon" aria-hidden="true">
+              <Clock size={16} />
+            </span>
+            <div className="optrow__text">
+              <Select<number>
+                label={t("recorder.delay")}
+                value={delay}
+                onChange={setDelay}
+                options={[
+                  { value: 0, label: t("recorder.delayNow") },
+                  ...[1, 5, 15, 30, 60].map((n) => ({ value: n, label: t("recorder.limitOption", { n }) })),
+                ]}
+              />
+            </div>
+          </div>
+          <div className="optrow">
+            <span className="optrow__icon" aria-hidden="true">
               <Gauge size={16} />
             </span>
             <div className="optrow__text">
@@ -356,16 +376,24 @@ export default function RecorderView() {
           <m.button
             type="button"
             className="btn btn--primary btn--lg"
-            disabled={!source || busy}
-            onClick={() => source && start(source)}
+            disabled={scheduledAt === null && (!source || busy)}
+            onClick={() => {
+              if (scheduledAt !== null) cancelSchedule();
+              else if (source) delay > 0 ? scheduleStart(source, delay) : start(source);
+            }}
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.97 }}
             transition={softSpring}
             style={{ marginTop: 6 }}
           >
             <Circle size={16} fill="currentColor" aria-hidden="true" />
-            {busy ? t("recorder.recording") : t("recorder.start")}
+            {scheduledAt !== null ? t("recorder.cancelSchedule") : busy ? t("recorder.recording") : delay > 0 ? t("recorder.schedule") : t("recorder.start")}
           </m.button>
+          {scheduledAt !== null && (
+            <p className="field__hint" role="status" style={{ margin: 0, textAlign: "center" }}>
+              {t("recorder.scheduledAt", { time: new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(scheduledAt) })}
+            </p>
+          )}
           <p className="field__hint" style={{ margin: 0, textAlign: "center" }}>
             {source ? (
               <>{tRich("recorder.capturing", { name: source.name, fps: settings.fps }, (s) => <strong key="name" style={{ color: "var(--text)" }}>{s}</strong>)}</>

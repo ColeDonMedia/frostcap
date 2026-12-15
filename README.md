@@ -25,6 +25,7 @@
 - Record a whole monitor, all monitors at once, a single window, or a region you draw, with a 3-2-1 countdown. The yellow Windows capture border can be turned off (Frostcap asks to confirm).
 - Frostcap's own windows are hidden from your recordings. HDR monitors are tone-mapped to normal SDR video.
 - Webcam, microphone and system audio, each on its own track, all on one clock (with drift correction for long sessions).
+- Start now or schedule a start in 1 to 60 minutes, and stop automatically after a time limit.
 - Pause and resume (paused spans are cut from every track). Global hotkeys: Ctrl+Alt+Shift+R start/stop, Ctrl+Alt+Shift+P pause (configurable).
 - Cursor path, clicks and window focus are recorded alongside the video so the cursor and zooms can be re-rendered later.
 - Optional keystroke capture for a key overlay: off by default; "shortcuts only" or "all keys" (with a password warning).

@@ -152,3 +152,64 @@ describe("recording time limit (maxMinutes)", () => {
     await useRecording.getState().stop();
   });
 });
+
+describe("scheduled start", () => {
+  it("starts the source after the delay, through the visible countdown", async () => {
+    const { vi } = await import("vitest");
+    vi.useFakeTimers();
+    try {
+      const started: unknown[] = [];
+      __setInvoke(async (cmd, args) => {
+        if (cmd === "start_recording") {
+          started.push(args);
+          return { projectDir: "C:\\v\\S.frostcap", canvas: { width: 1, height: 1 }, startMs: 1 } as never;
+        }
+        return null as never;
+      });
+      useRecording.getState().scheduleStart(src, 5);
+      expect(useRecording.getState().scheduledAt).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      expect(started).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(60_000);
+      // The countdown is forced even though the setting is off: a timed start never begins silently.
+      expect(useRecording.getState().phase).toBe("countdown");
+      expect(useRecording.getState().scheduledAt).toBeNull();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(started).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cancelSchedule prevents the start", async () => {
+    const { vi } = await import("vitest");
+    vi.useFakeTimers();
+    try {
+      const started: unknown[] = [];
+      __setInvoke(async (cmd) => {
+        if (cmd === "start_recording") started.push(1);
+        return null as never;
+      });
+      useRecording.getState().scheduleStart(src, 1);
+      useRecording.getState().cancelSchedule();
+      expect(useRecording.getState().scheduledAt).toBeNull();
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(started).toHaveLength(0);
+      expect(useRecording.getState().phase).toBe("idle");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores a schedule while a recording is running or a start is already scheduled", () => {
+    useRecording.setState({ phase: "recording" });
+    useRecording.getState().scheduleStart(src, 1);
+    expect(useRecording.getState().scheduledAt).toBeNull();
+    useRecording.setState({ phase: "idle" });
+    useRecording.getState().scheduleStart(src, 1);
+    const first = useRecording.getState().scheduledAt;
+    useRecording.getState().scheduleStart(src, 30);
+    expect(useRecording.getState().scheduledAt).toBe(first);
+    useRecording.getState().cancelSchedule();
+  });
+});

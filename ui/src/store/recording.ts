@@ -17,6 +17,11 @@ interface RecState {
   /** `forceCountdown`: always show the visible 3-2-1 (used for hotkey starts). */
   start: (source: CaptureSource, opts?: { forceCountdown?: boolean }) => Promise<void>;
   cancelCountdown: () => void;
+  /** Epoch ms of a scheduled start, or null. */
+  scheduledAt: number | null;
+  /** Start `source` in `minutes` minutes (always through the visible countdown). */
+  scheduleStart: (source: CaptureSource, minutes: number) => void;
+  cancelSchedule: () => void;
   pause: () => Promise<void>;
   resume: () => Promise<void>;
   stop: () => Promise<void>;
@@ -46,6 +51,7 @@ export function __setWindowVisibleProbe(fn: () => Promise<boolean>) {
 }
 const primarySource = (): CaptureSource => ({ id: "primary", kind: "display", name: t("recorder.primaryDisplay"), width: 0, height: 0, wire: { kind: "primaryMonitor" } });
 let cdTimer: ReturnType<typeof setInterval> | null = null;
+let scheduleTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function attachListeners(set: (p: Partial<RecState>) => void) {
   detach();
@@ -139,6 +145,25 @@ export const useRecording = create<RecState>((set, get) => ({
         void begin();
       } else set({ countdown: n });
     }, 1000);
+  },
+
+  scheduledAt: null,
+
+  scheduleStart(source, minutes) {
+    if (get().phase !== "idle" || get().scheduledAt !== null || !(minutes > 0)) return;
+    const ms = minutes * 60_000;
+    set({ scheduledAt: Date.now() + ms });
+    scheduleTimer = setTimeout(() => {
+      scheduleTimer = null;
+      set({ scheduledAt: null });
+      void get().start(source, { forceCountdown: true });
+    }, ms);
+  },
+
+  cancelSchedule() {
+    if (scheduleTimer) clearTimeout(scheduleTimer);
+    scheduleTimer = null;
+    set({ scheduledAt: null });
   },
 
   cancelCountdown() {
