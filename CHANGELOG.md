@@ -6,6 +6,8 @@ a patch version fixes bugs.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
 ### Added
 - Recording time limit: stop automatically after 5, 15, 30, 60 or 120 minutes (Recorder options).
 - Animated PNG (APNG) export: lossless, loops forever, no audio; capped at 30 fps and 1280 px like GIF. Also available through the connector (`format: "apng"`).
@@ -89,5 +91,6 @@ First public release. Windows 10/11 x64; needs the Microsoft Edge WebView2 Runti
 - Batch export avoids overwriting files it wrote in the same session, but can overwrite files
   with the same name from an earlier session.
 
+[0.3.0]: https://github.com/ColeDonMedia/frostcap/releases/tag/v0.3.0
 [0.2.0]: https://github.com/ColeDonMedia/frostcap/releases/tag/v0.2.0
 [0.1.0]: https://github.com/ColeDonMedia/frostcap/releases/tag/v0.1.0
