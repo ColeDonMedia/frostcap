@@ -349,7 +349,7 @@ MIT: 10 · 0BSD: 1 · Apache-2.0 OR MIT: 1 · ISC: 1
 
 | Crate / package | Version | License (SPDX) | Source |
 |---|---|---|---|
-| @tauri-apps/api | 2.13.0 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/tauri> |
+| @tauri-apps/api | 2.12.5 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/tauri> |
 | @types/react | 19.3.3 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | csstype | 3.2.4 | MIT | <https://github.com/frenic/csstype> |
 | framer-motion | 14.14.0 | MIT | <https://github.com/motiondivision/motion/> |
@@ -498,7 +498,7 @@ and, for MIT/Apache-2.0, is also reproduced in the texts below. Copyright: the l
 
 ### Text 1
 
-Used by: ab_glyph_rasterizer 0.1.10, fdeflate 0.3.7, half 2.7.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, naga 30.0.2, naga-types 30.0.2, npm: @tauri-apps/api 2.13.0, num-conv 0.2.2, pin-project-lite 0.2.19, range-alloc 0.1.5, raw-window-handle 0.6.2, tauri 2.12.7, tauri-build 2.7.6, tauri-codegen 2.7.6, tauri-macros 2.7.6, tauri-runtime 2.12.4, tauri-runtime-wry 2.12.5, tauri-utils 2.10.4, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, wgpu 30.0.2, wgpu-core 30.0.2, wgpu-core-deps-windows-linux-android 30.0.2, wgpu-hal 30.0.2, wgpu-naga-bridge 30.0.2, wgpu-types 30.0.2
+Used by: ab_glyph_rasterizer 0.1.10, fdeflate 0.3.7, half 2.7.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, naga 30.0.2, naga-types 30.0.2, npm: @tauri-apps/api 2.12.5, num-conv 0.2.2, pin-project-lite 0.2.19, range-alloc 0.1.5, raw-window-handle 0.6.2, tauri 2.12.7, tauri-build 2.7.6, tauri-codegen 2.7.6, tauri-macros 2.7.6, tauri-runtime 2.12.4, tauri-runtime-wry 2.12.5, tauri-utils 2.10.4, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, wgpu 30.0.2, wgpu-core 30.0.2, wgpu-core-deps-windows-linux-android 30.0.2, wgpu-hal 30.0.2, wgpu-naga-bridge 30.0.2, wgpu-types 30.0.2
 
 ~~~~text
 Apache License
@@ -7419,7 +7419,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### Text 97
 
-Used by: npm: @tauri-apps/api 2.13.0, tauri 2.12.7, tauri-build 2.7.6, tauri-codegen 2.7.6, tauri-macros 2.7.6, tauri-runtime 2.12.4, tauri-runtime-wry 2.12.5, tauri-utils 2.10.4
+Used by: npm: @tauri-apps/api 2.12.5, tauri 2.12.7, tauri-build 2.7.6, tauri-codegen 2.7.6, tauri-macros 2.7.6, tauri-runtime 2.12.4, tauri-runtime-wry 2.12.5, tauri-utils 2.10.4
 
 ~~~~text
 MIT License
