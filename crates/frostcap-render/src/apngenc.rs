@@ -38,6 +38,8 @@ pub struct ApngWriter {
     pending: Option<(Vec<u8>, f64)>,
     frames: u32,
     seq: u32,
+    /// Whole milliseconds already written, so rounding never accumulates.
+    emitted: i64,
 }
 
 impl ApngWriter {
@@ -60,6 +62,7 @@ impl ApngWriter {
             pending: None,
             frames: 0,
             seq: 0,
+            emitted: 0,
         })
     }
 
@@ -71,14 +74,14 @@ impl ApngWriter {
         {
             return Ok(());
         }
-        if let Some((_, start)) = self.pending.as_ref() {
-            self.flush(t_ms - start)?;
+        if self.pending.is_some() {
+            self.flush(t_ms)?;
         }
         self.pending = Some((rgba.to_vec(), t_ms));
         Ok(())
     }
 
-    fn flush(&mut self, dur_ms: f64) -> Result<()> {
+    fn flush(&mut self, end_ms: f64) -> Result<()> {
         let Some((rgba, _)) = self.pending.take() else {
             return Ok(());
         };
@@ -101,34 +104,40 @@ impl ApngWriter {
             }
             i += 12 + len;
         }
-        let delay = (dur_ms.round() as i64).clamp(1, u16::MAX as i64) as u16;
-        let mut fctl = Vec::with_capacity(26);
-        fctl.extend_from_slice(&self.seq.to_be_bytes());
-        fctl.extend_from_slice(&self.w.to_be_bytes());
-        fctl.extend_from_slice(&self.h.to_be_bytes());
-        fctl.extend_from_slice(&[0; 8]); // x and y offset
-        fctl.extend_from_slice(&delay.to_be_bytes());
-        fctl.extend_from_slice(&1000u16.to_be_bytes());
-        fctl.extend_from_slice(&[0, 0]); // dispose none, blend source
-        self.seq += 1;
-        chunk(&mut self.out, b"fcTL", &fctl)?;
-        if self.frames == 0 {
-            chunk(&mut self.out, b"IDAT", &idat)?;
-        } else {
-            let mut fdat = self.seq.to_be_bytes().to_vec();
-            fdat.extend_from_slice(&idat);
+        // Delay fields are u16 ms: a longer still is written as repeats of the
+        // same image, so total playing time stays exact.
+        let mut left = ((end_ms.round() as i64) - self.emitted).max(1);
+        self.emitted += left;
+        while left > 0 {
+            let delay = left.min(u16::MAX as i64) as u16;
+            left -= delay as i64;
+            let mut fctl = Vec::with_capacity(26);
+            fctl.extend_from_slice(&self.seq.to_be_bytes());
+            fctl.extend_from_slice(&self.w.to_be_bytes());
+            fctl.extend_from_slice(&self.h.to_be_bytes());
+            fctl.extend_from_slice(&[0; 8]); // x and y offset
+            fctl.extend_from_slice(&delay.to_be_bytes());
+            fctl.extend_from_slice(&1000u16.to_be_bytes());
+            fctl.extend_from_slice(&[0, 0]); // dispose none, blend source
             self.seq += 1;
-            chunk(&mut self.out, b"fdAT", &fdat)?;
+            chunk(&mut self.out, b"fcTL", &fctl)?;
+            if self.frames == 0 {
+                chunk(&mut self.out, b"IDAT", &idat)?;
+            } else {
+                let mut fdat = self.seq.to_be_bytes().to_vec();
+                fdat.extend_from_slice(&idat);
+                self.seq += 1;
+                chunk(&mut self.out, b"fdAT", &fdat)?;
+            }
+            self.frames += 1;
         }
-        self.frames += 1;
         Ok(())
     }
 
     /// Write the last frame (ending at `end_ms`) and the trailer.
     pub fn finish(mut self, end_ms: f64) -> Result<()> {
         if let Some((_, start)) = self.pending.as_ref() {
-            let dur = (end_ms - start).max(1.0);
-            self.flush(dur)?;
+            self.flush(end_ms.max(start + 1.0))?;
         }
         if self.frames == 0 {
             return Err(err("no frames"));
@@ -209,6 +218,38 @@ mod tests {
         a.finish(500.0).unwrap();
         let (n, _, f) = read(&path);
         assert_eq!((n, f[0].0), (1, 500));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_still_longer_than_one_delay_field_is_split_not_shortened() {
+        let dir = std::env::temp_dir().join(format!("frostcap-apngL-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("l.apng");
+        let mut a = ApngWriter::create(&path, 4, 4).unwrap();
+        a.push(&solid(4, 4, [9, 9, 9, 255]), 0.0).unwrap();
+        a.push(&solid(4, 4, [1, 1, 1, 255]), 70_000.0).unwrap();
+        a.finish(70_100.0).unwrap();
+        let (n, _, f) = read(&path);
+        assert_eq!(f.iter().map(|x| x.0).sum::<u32>(), 70_100);
+        assert!(n >= 3 && f[0].1 == [9, 9, 9, 255] && f[1].1 == [9, 9, 9, 255]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn rounding_does_not_drift_over_a_long_clip() {
+        let dir = std::env::temp_dir().join(format!("frostcap-apngD-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("d.apng");
+        let mut a = ApngWriter::create(&path, 4, 4).unwrap();
+        for i in 0..300u32 {
+            let c = (i % 250) as u8;
+            a.push(&solid(4, 4, [c, 0, 0, 255]), i as f64 * 1000.0 / 30.0)
+                .unwrap();
+        }
+        a.finish(10_000.0).unwrap();
+        let (_, _, f) = read(&path);
+        assert_eq!(f.iter().map(|x| x.0).sum::<u32>(), 10_000);
         std::fs::remove_dir_all(&dir).ok();
     }
 
