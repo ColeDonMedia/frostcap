@@ -433,7 +433,7 @@ MIT: 56 · Apache-2.0: 23 · Apache-2.0 OR MIT: 12 · MPL-2.0: 12 · BSD-2-Claus
 | @typescript/typescript-win32-arm64 _(optional, not installed on this platform)_ | 7.0.2 | Apache-2.0 |  |
 | @typescript/typescript-win32-x64 | 7.0.2 | Apache-2.0 | <https://github.com/microsoft/TypeScript> |
 | @vitejs/plugin-react | 6.3.1 | MIT | <https://github.com/vitejs/vite-plugin-react> |
-| @vitest/mocker _(optional, not installed on this platform)_ | 5.1.2 | MIT |  |
+| @vitest/mocker | 5.1.2 | MIT | <https://github.com/vitest-dev/vitest> |
 | @vitest/spy | 5.1.2 | MIT | <https://github.com/vitest-dev/vitest> |
 | assertion-error | 2.0.1 | MIT | <https://github.com/chaijs/assertion-error> |
 | buffer-image-size | 0.6.4 | MIT | <https://github.com/evidentpoint/buffer-image-size> |
@@ -460,7 +460,7 @@ MIT: 56 · Apache-2.0: 23 · Apache-2.0 OR MIT: 12 · MPL-2.0: 12 · BSD-2-Claus
 | lightningcss | 1.33.0 | MPL-2.0 | <https://github.com/parcel-bundler/lightningcss> |
 | magic-string | 1.4.5 | MIT | <https://github.com/Rich-Harris/magic-string> |
 | nanoid | 3.3.20 | MIT | <https://github.com/ai/nanoid> |
-| napi-windows-process-start-time _(optional, not installed on this platform)_ | 0.1.0 | MIT |  |
+| napi-windows-process-start-time | 0.1.0 | MIT | <https://github.com/sapphi-red/napi-windows-process-start-time> |
 | obug | 3.0.0 | MIT | <https://github.com/sxzz/obug> |
 | picocolors | 1.1.1 | ISC | <https://github.com/alexeyraspopov/picocolors> |
 | picomatch | 4.0.7 | MIT | <https://github.com/micromatch/picomatch> |
