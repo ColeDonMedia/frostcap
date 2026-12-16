@@ -512,7 +512,7 @@ html[data-idle] .spinner {
   background: transparent;
   color: var(--text-2);
   font-weight: 500;
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -717,7 +717,7 @@ html[data-idle] .spinner {
 }
 .select {
   appearance: none;
-  padding-right: 28px;
+  padding-inline-end: 28px;
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position: calc(100% - 14px) 14px, calc(100% - 9px) 14px;
   background-size: 5px 5px;
@@ -961,7 +961,7 @@ html[data-idle] .spinner {
   border: 1px solid var(--glass-border);
   background: var(--glass);
   box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-sm);
-  text-align: left;
+  text-align: start;
   -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
   backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
 }
@@ -1012,7 +1012,7 @@ html[data-idle] .spinner {
 .srccard__check {
   position: absolute;
   top: 18px;
-  right: 18px;
+  inset-inline-end: 18px;
   width: 24px;
   height: 24px;
   border-radius: 50%;
@@ -1095,7 +1095,7 @@ html[data-idle] .spinner {
   background: var(--glass);
   box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-sm);
   padding: 8px;
-  text-align: left;
+  text-align: start;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1116,7 +1116,7 @@ html[data-idle] .spinner {
 }
 .recent__dur {
   position: absolute;
-  right: 6px;
+  inset-inline-end: 6px;
   bottom: 6px;
   font-size: 12px;
   font-weight: 600;
@@ -1267,6 +1267,7 @@ html[data-idle] .spinner {
   margin: 0 4px;
 }
 .preview {
+  direction: ltr; /* video frame never mirrors */
   flex: 1;
   min-height: 0;
   display: grid;
@@ -1468,7 +1469,7 @@ html[data-idle] .spinner {
   background: var(--field);
   font-size: 12px;
   border: 1px solid transparent;
-  text-align: left;
+  text-align: start;
 }
 .cue[aria-current="true"] {
   border-color: var(--accent-line);
@@ -1485,6 +1486,7 @@ html[data-idle] .spinner {
 
 /* ===================================================================== timeline */
 .timeline {
+  direction: ltr; /* time axis never mirrors */
   grid-column: 1;
   grid-row: 2;
   border-radius: var(--r-lg);
@@ -1988,7 +1990,7 @@ html[data-idle] .spinner {
   color: var(--text);
 }
 .optrow--sub {
-  padding-left: 44px;
+  padding-inline-start: 44px;
   min-height: 0;
 }
 .recbar__keys {
@@ -2011,7 +2013,7 @@ html[data-idle] .spinner {
 }
 .preview__badge {
   position: absolute;
-  left: 12px;
+  inset-inline-start: 12px;
   bottom: 10px;
   padding: 4px 10px;
   border-radius: 999px;
@@ -2021,7 +2023,7 @@ html[data-idle] .spinner {
   pointer-events: none;
 }
 .preview__badge--error {
-  right: 12px;
+  inset-inline-end: 12px;
   background: rgba(120, 16, 28, 0.85);
   color: #fff;
 }
@@ -2122,7 +2124,7 @@ html[data-idle] .spinner {
 }
 .skip-link {
   position: fixed;
-  left: 12px;
+  inset-inline-start: 12px;
   top: -60px;
   z-index: 100;
   padding: 10px 14px;

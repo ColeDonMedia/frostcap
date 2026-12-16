@@ -13,10 +13,10 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-389AF5"></a>
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0752F1">
-  <a href="../../releases/latest"><img alt="Version: 0.3.0" src="https://img.shields.io/badge/version-0.3.0-4ED2FB"></a>
+  <a href="../../releases/latest"><img alt="Version: 0.3.1" src="https://img.shields.io/badge/version-0.3.1-4ED2FB"></a>
 </p>
 
-> **Version 0.3.0.** [Download it](../../releases/latest) or build from source.
+> **Version 0.3.1.** [Download it](../../releases/latest) or build from source.
 > Everything below is implemented and covered by automated tests. Capture has been tried most on Windows 11 with one or two monitors; reports from other setups (Windows 10, three or more monitors, unusual GPUs) are welcome.
 
 ## Features
@@ -52,7 +52,7 @@
 - Free and MIT licensed: no watermarks, no paywalls, no account.
 - No network requests, no telemetry. Everything stays on your PC.
 - Only permissive open-source dependencies (checked in CI); no bundled codecs.
-- Glassmorphism interface in the Frostcap palette, with a solid mode for reduced transparency, light and dark themes, and full keyboard support. Available in English, Spanish, German, French, Portuguese (Brazil) and Japanese.
+- Glassmorphism interface in the Frostcap palette, with a solid mode for reduced transparency, light and dark themes, and full keyboard support. Available in 21 languages: English, Spanish, German, French, Portuguese (Brazil), Italian, Dutch, Swedish, Polish, Ukrainian, Russian, Turkish, Arabic (right to left), Hindi, Indonesian, Vietnamese, Thai, Chinese (Simplified and Traditional), Japanese and Korean.
 
 ## Screenshots
 
