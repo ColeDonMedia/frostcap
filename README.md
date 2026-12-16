@@ -52,7 +52,7 @@
 - Free and MIT licensed: no watermarks, no paywalls, no account.
 - No network requests, no telemetry. Everything stays on your PC.
 - Only permissive open-source dependencies (checked in CI); no bundled codecs.
-- Glassmorphism interface in the Frostcap palette, with a solid mode for reduced transparency, light and dark themes, and full keyboard support. Available in English, Spanish, German, French, Portuguese (Brazil) and Japanese.
+- Glassmorphism interface in the Frostcap palette, with a solid mode for reduced transparency, light and dark themes, and full keyboard support. Available in 21 languages: English, Spanish, German, French, Portuguese (Brazil), Italian, Dutch, Swedish, Polish, Ukrainian, Russian, Turkish, Arabic (right to left), Hindi, Indonesian, Vietnamese, Thai, Chinese (Simplified and Traditional), Japanese and Korean.
 
 ## Screenshots
 

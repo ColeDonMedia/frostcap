@@ -15,10 +15,24 @@ describe("detectLocale", () => {
     expect(detectLocale(["pt-BR"])).toBe("pt-BR");
     expect(detectLocale(["pt-PT"])).toBe("pt-BR");
     expect(detectLocale(["ja-JP"])).toBe("ja");
+    expect(detectLocale(["ko-KR"])).toBe("ko");
+    expect(detectLocale(["ru"])).toBe("ru");
+    expect(detectLocale(["ar-EG"])).toBe("ar");
+    expect(detectLocale(["hi-IN"])).toBe("hi");
+    expect(detectLocale(["in-ID"])).toBe("id");
+  });
+  it("splits Chinese into Simplified and Traditional", async () => {
+    expect(detectLocale(["zh"])).toBe("zh-CN");
+    expect(detectLocale(["zh-CN"])).toBe("zh-CN");
+    expect(detectLocale(["zh-Hans-SG"])).toBe("zh-CN");
+    expect(detectLocale(["zh-TW"])).toBe("zh-TW");
+    expect(detectLocale(["zh-HK"])).toBe("zh-TW");
+    expect(detectLocale(["zh-Hant"])).toBe("zh-TW");
+    expect(detectLocale(["zh-Hant-CN"])).toBe("zh-TW");
   });
   it("skips unsupported languages and falls back to English", async () => {
-    expect(detectLocale(["sv-SE", "de"])).toBe("de");
-    expect(detectLocale(["sv"])).toBe("en");
+    expect(detectLocale(["fi-FI", "de"])).toBe("de");
+    expect(detectLocale(["fi"])).toBe("en");
     expect(detectLocale([])).toBe("en");
     expect(detectLocale(["xx_bad"])).toBe("en");
   });
@@ -64,9 +78,29 @@ describe("tRich", () => {
 });
 
 describe("LOCALES", () => {
-  it("lists English plus five translations with native names", async () => {
-    expect(LOCALES.map((l) => l.id)).toEqual(["en", "es", "de", "fr", "pt-BR", "ja"]);
+  it("lists English plus every translation with native names", async () => {
+    expect(LOCALES.map((l) => l.id)).toEqual([
+      "en", "es", "de", "fr", "pt-BR", "it", "nl", "sv", "pl", "uk", "ru", "tr",
+      "ar", "hi", "id", "vi", "th", "zh-CN", "zh-TW", "ja", "ko",
+    ]);
     expect(LOCALES.find((l) => l.id === "ja")?.name).toBe("日本語");
+    expect(LOCALES.find((l) => l.id === "ar")?.name).toBe("العربية");
+  });
+  it("has a unique id per entry", async () => {
+    expect(new Set(LOCALES.map((l) => l.id)).size).toBe(LOCALES.length);
+  });
+});
+
+describe("text direction", () => {
+  it("sets lang and dir on the document, right-to-left only for Arabic", async () => {
+    const root = { lang: "", dir: "" };
+    vi.stubGlobal("document", { documentElement: root });
+    await setLocale("ar");
+    expect(document.documentElement.lang).toBe("ar");
+    expect(document.documentElement.dir).toBe("rtl");
+    await setLocale("de");
+    expect(document.documentElement.dir).toBe("ltr");
+    vi.unstubAllGlobals();
   });
 });
 
@@ -78,7 +112,7 @@ const withoutCount = (a: string[]) => a.filter((x) => x !== "count");
 describe("catalog integrity", async () => {
   const keys = Object.keys(en).sort();
   const base = en as Record<string, Msg>;
-  for (const id of ["es", "de", "fr", "pt-BR", "ja"] as Locale[]) {
+  for (const id of LOCALES.map((l) => l.id).filter((l) => l !== "en") as Locale[]) {
     const cat = await loadCatalog(id as Exclude<Locale, "en">);
     const c = cat as Record<string, Msg>;
     it(`${id} has exactly the English keys`, () => {
