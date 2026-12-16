@@ -98,7 +98,7 @@ Register it with your client as a local stdio server whose command is the path t
 
 For Claude Code: `claude mcp add frostcap -- "C:\path\to\target\release\frostcap-mcp.exe"`.
 
-Tools: `list_sources`, `start_recording`, `stop_recording`, `recording_status`, `get_project`, `auto_zoom`, `add_zoom`, `add_caption`, `add_annotation`, `cut`, `export` (MP4 or GIF).
+Tools: `list_sources`, `start_recording`, `stop_recording`, `recording_status`, `get_project`, `auto_zoom`, `add_zoom`, `add_caption`, `add_annotation`, `cut`, `export` (MP4, GIF or APNG).
 
 **Animated shapes, lines and text** (`add_annotation`): arrow, line, text, rect, ellipse, highlight, spotlight, blur, pixelate, underline, callout (dark panel with outline and text), badge (numbered disc, for step-by-step guides) and pulse (rings spreading from a point, to draw the eye to a click). Animate the entrance with `motion`: `grow`, `draw` (lines, arrows, boxes), `slide`, `pop`, `fade`, or `blink`, over `motionMs`. Style with `color`, `strokeWidth`, `fill`, `fontSize`, `opacity`, `cornerRadius`, `strength`, `dim` and `fadeMs`. Positions are fractions (0 to 1) of the screen. Up to 8 shapes can show at once (a callout or badge counts as 3), so scenes stay readable.
 
