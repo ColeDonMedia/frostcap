@@ -48,7 +48,7 @@ function chineseVariant(parts: string[]): Locale {
 export function detectLocale(languages: readonly string[]): Locale {
   for (const tag of languages) {
     const [primary, ...rest] = tag.toLowerCase().split(/[-_]/);
-    const hit = primary === "zh" ? chineseVariant(rest) : PRIMARY[primary];
+    const hit = primary === "zh" ? chineseVariant(rest) : Object.hasOwn(PRIMARY, primary) ? PRIMARY[primary] : undefined;
     if (hit) return hit;
   }
   return "en";

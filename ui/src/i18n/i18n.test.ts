@@ -35,6 +35,7 @@ describe("detectLocale", () => {
     expect(detectLocale(["fi"])).toBe("en");
     expect(detectLocale([])).toBe("en");
     expect(detectLocale(["xx_bad"])).toBe("en");
+    expect(detectLocale(["constructor"])).toBe("en");
   });
 });
 
