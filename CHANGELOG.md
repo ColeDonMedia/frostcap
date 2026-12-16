@@ -6,6 +6,8 @@ a patch version fixes bugs.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-16
+
 ### Added
 - 15 more interface languages, 21 in all: Italian, Dutch, Swedish, Polish, Ukrainian, Russian, Turkish, Arabic, Hindi, Indonesian, Vietnamese, Thai, Simplified Chinese, Traditional Chinese and Korean, besides English, Spanish, German, French, Brazilian Portuguese and Japanese. The language follows your system by default; change it in Settings → Appearance.
 - Right-to-left layout for Arabic. The timeline and video preview stay left to right.

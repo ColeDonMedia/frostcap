@@ -205,7 +205,7 @@ export const id: Catalog = {
     "Judul jendela dapat berisi nama dokumen, subjek email, atau URL. Nonaktif secara default: perekam hanya menyimpan id jendela anonim (cukup agar zoom otomatis mengenali pergantian jendela).",
   "settings.offline": "Frostcap bekerja secara offline: rekaman, proyek, dan pengaturan tetap berada di komputer ini. Tanpa analitik, tanpa permintaan jaringan.",
   "settings.about": "Tentang",
-  "settings.aboutMeta": "Versi 0.3.0 · Gratis dan sumber terbuka (MIT)",
+  "settings.aboutMeta": "Versi 0.3.1 · Gratis dan sumber terbuka (MIT)",
   "settings.aboutTagline": "Perekam layar dengan zoom sinematik, kursor halus, dan framing berembun.",
   "settings.hotkeys": "Hotkey perekaman global",
   "settings.hotkeysUnavailable": "Hotkey global tidak tersedia.",

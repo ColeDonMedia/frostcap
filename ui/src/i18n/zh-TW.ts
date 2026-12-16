@@ -205,7 +205,7 @@ export const zhTW: Catalog = {
     "視窗標題可能包含文件名稱、電子郵件主旨或網址。預設為關閉: 錄製時只會儲存匿名的視窗識別碼 (足以讓自動縮放偵測到視窗切換)。",
   "settings.offline": "Frostcap 可離線運作: 錄製內容、專案和設定都保留在這台電腦上。沒有分析統計，也沒有網路要求。",
   "settings.about": "關於",
-  "settings.aboutMeta": "版本 0.3.0 · 免費開放原始碼 (MIT)",
+  "settings.aboutMeta": "版本 0.3.1 · 免費開放原始碼 (MIT)",
   "settings.aboutTagline": "具備電影級縮放、平滑游標和霧面外框的螢幕錄製。",
   "settings.hotkeys": "全域錄製快速鍵",
   "settings.hotkeysUnavailable": "無法使用全域快速鍵。",
