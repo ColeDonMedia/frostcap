@@ -86,6 +86,8 @@
 
 `frostcap-mcp` is a small local program that lets any [Model Context Protocol](https://modelcontextprotocol.io) client (an AI assistant or agent from any vendor, or your own script) record and edit with Frostcap. It is only a connector: it runs on your PC over stdio, adds no AI to Frostcap and makes no network requests.
 
+Download `Frostcap_<version>_x64-mcp.exe` from the [Releases](../../releases/latest) page, or build it yourself:
+
 ```powershell
 cargo build -p frostcap-mcp --release
 ```
@@ -128,6 +130,7 @@ Download the latest version from the [Releases](../../releases/latest) page:
 
 - `Frostcap_<version>_x64-setup.exe` - installer
 - `Frostcap_<version>_x64-portable.exe` - single exe, no installation
+- `Frostcap_<version>_x64-mcp.exe` - the [AI connector](#ai-connector-mcp), a separate small program (optional)
 - `SHA256SUMS.txt` - checksums ([how to verify](docs/RELEASING.md#verifying-a-download))
 
 The exes are not code-signed yet ([why](docs/CODE_SIGNING.md)), so Windows SmartScreen may
