@@ -12,8 +12,9 @@
 #   Frostcap_<ver>_x64-setup.exe    NSIS installer (Tauri bundler)
 #   Frostcap_<ver>_x64-portable.exe the bare frostcap.exe (UI embedded, static CRT;
 #                                   needs the WebView2 Runtime already installed)
-#   Frostcap_<ver>_x64-mcp.exe      frostcap-mcp, the local AI connector (stdio, static CRT)
-#   SHA256SUMS.txt                  sha256 of all the .exe files
+#   SHA256SUMS.txt                  sha256 of both files
+#
+# The AI connector is built into frostcap.exe (`frostcap.exe --mcp`), so it ships in both.
 #
 # The binaries are NOT code-signed by this workflow. See docs/RELEASING.md.
 #
@@ -114,9 +115,6 @@ jobs:
           & ui/node_modules/.bin/tauri.cmd build --ci --bundles nsis --config $overlay -- --locked
           if ($LASTEXITCODE -ne 0) { throw "tauri build failed" }
 
-      - name: Build the MCP connector
-        run: cargo build --release --locked -p frostcap-mcp
-
       - name: Collect artefacts and checksums
         shell: pwsh
         env:
@@ -128,7 +126,6 @@ jobs:
           if (-not $setup) { throw "NSIS installer not found" }
           Copy-Item $setup.FullName (Join-Path $out "Frostcap_${v}_x64-setup.exe")
           Copy-Item target/release/frostcap.exe (Join-Path $out "Frostcap_${v}_x64-portable.exe")
-          Copy-Item target/release/frostcap-mcp.exe (Join-Path $out "Frostcap_${v}_x64-mcp.exe")
           Push-Location $out
           # LF line endings so `sha256sum --check` (publish job, Linux) accepts the file.
           $lines = Get-ChildItem *.exe | Sort-Object Name | ForEach-Object {
@@ -206,7 +203,6 @@ jobs:
           files: |
             dist/Frostcap_${{ needs.build.outputs.version }}_x64-setup.exe
             dist/Frostcap_${{ needs.build.outputs.version }}_x64-portable.exe
-            dist/Frostcap_${{ needs.build.outputs.version }}_x64-mcp.exe
             dist/SHA256SUMS.txt
           body: |
             Unsigned build: Windows SmartScreen may warn on first run. Verify the

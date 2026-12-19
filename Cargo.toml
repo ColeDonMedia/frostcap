@@ -4,7 +4,7 @@ members = ["crates/frostcap-project", "crates/frostcap-core", "crates/frostcap-r
 default-members = ["crates/frostcap-project", "crates/frostcap-core", "crates/frostcap-render", "crates/frostcap-export", "crates/frostcap-mcp", "crates/option-ext-shim", "src-tauri"]
 
 [workspace.package]
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 license = "MIT"
 rust-version = "1.90"
@@ -14,6 +14,7 @@ frostcap-core = { path = "crates/frostcap-core" }
 frostcap-render = { path = "crates/frostcap-render" }
 frostcap-project = { path = "crates/frostcap-project" }
 frostcap-export = { path = "crates/frostcap-export" }
+frostcap-mcp = { path = "crates/frostcap-mcp" }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 thiserror = { version = "2", default-features = false, features = ["std"] }

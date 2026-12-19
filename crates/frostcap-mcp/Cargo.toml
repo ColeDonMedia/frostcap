@@ -7,6 +7,10 @@ license.workspace = true
 rust-version.workspace = true
 publish = false
 
+[lib]
+name = "frostcap_mcp"
+path = "src/lib.rs"
+
 [[bin]]
 name = "frostcap-mcp"
 path = "src/main.rs"
