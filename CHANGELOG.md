@@ -6,6 +6,11 @@ a patch version fixes bugs.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-19
+
+### Fixed
+- The AI connector is now built into `frostcap.exe`: run `frostcap.exe --mcp` to serve MCP over stdio (no window, no extra download). Releases shipped it nowhere before; it could only be built from source.
+
 ## [0.3.1] - 2026-12-16
 
 ### Added

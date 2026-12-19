@@ -8,6 +8,12 @@ pub mod paths;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 
+/// True when the first argument is exactly `--mcp`: `frostcap.exe --mcp` serves the
+/// MCP connector over stdio (no window) instead of opening the app.
+pub fn wants_mcp(mut args: impl Iterator<Item = std::ffi::OsString>) -> bool {
+    args.next().is_some_and(|a| a == "--mcp")
+}
+
 /// Build and run the app.
 pub fn run() {
     let app = tauri::Builder::default()
@@ -101,6 +107,24 @@ fn apply_backdrop(window: &tauri::WebviewWindow) {
 
 #[cfg(test)]
 mod tests {
+    use super::wants_mcp;
+    use std::ffi::OsString;
+
+    fn args(a: &[&str]) -> std::vec::IntoIter<OsString> {
+        a.iter().map(OsString::from).collect::<Vec<_>>().into_iter()
+    }
+
+    /// `frostcap.exe --mcp` runs the connector instead of opening the window.
+    #[test]
+    fn mcp_flag_selects_the_connector() {
+        assert!(wants_mcp(args(&["--mcp"])));
+        assert!(wants_mcp(args(&["--mcp", "extra"])));
+        assert!(!wants_mcp(args(&[])));
+        assert!(!wants_mcp(args(&["--MCP"])));
+        assert!(!wants_mcp(args(&["--mcp-not"])));
+        assert!(!wants_mcp(args(&["project.frostcap", "--mcp"])));
+    }
+
     /// The embedded Windows manifest must declare Per-Monitor-V2 DPI awareness
     /// (physical-pixel cursor coordinates) and keep Common Controls v6.
     #[test]

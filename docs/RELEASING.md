@@ -55,7 +55,7 @@ The workflow has four jobs, each with only the permissions it needs:
    `{"build":{"beforeBuildCommand":""},"bundle":{"active":true,"targets":["nsis"]}}` via
    `tauri build --config ... -- --locked`, so the already-built UI is not reinstalled and
    cargo refuses a stale `Cargo.lock`), copies `target/release/frostcap.exe` as the **portable exe**,
-   writes `SHA256SUMS.txt` and uploads all three as a workflow artefact.
+   writes `SHA256SUMS.txt` and uploads all three as a workflow artefact. The AI connector is inside `frostcap.exe` (`--mcp`), so no extra file is released.
 2. **deny** (`contents: read`): `cargo deny check` (licenses, advisories, bans, sources).
 3. **attest** (`id-token: write`, `attestations: write`): signs a SLSA build-provenance
    attestation for the two executables and `SHA256SUMS.txt`.

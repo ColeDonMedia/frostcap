@@ -14,6 +14,8 @@
 #                                   needs the WebView2 Runtime already installed)
 #   SHA256SUMS.txt                  sha256 of both files
 #
+# The AI connector is built into frostcap.exe (`frostcap.exe --mcp`), so it ships in both.
+#
 # The binaries are NOT code-signed by this workflow. See docs/RELEASING.md.
 #
 # Action pins: resolved with `git ls-remote` on 2026-11-18 and verified against the
@@ -71,8 +73,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
 
       - name: Check version matches the tag
         id: ver

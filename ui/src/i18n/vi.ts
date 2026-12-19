@@ -205,7 +205,7 @@ export const vi: Catalog = {
     "Tiêu đề cửa sổ có thể chứa tên tài liệu, chủ đề email hoặc URL. Mặc định tắt: trình ghi chỉ lưu một mã cửa sổ ẩn danh (đủ để tự động thu phóng nhận biết khi chuyển cửa sổ).",
   "settings.offline": "Frostcap hoạt động ngoại tuyến: bản ghi, dự án và cài đặt nằm lại trên máy tính này. Không phân tích dữ liệu, không yêu cầu mạng.",
   "settings.about": "Giới thiệu",
-  "settings.aboutMeta": "Phiên bản 0.3.1 · Miễn phí và mã nguồn mở (MIT)",
+  "settings.aboutMeta": "Phiên bản 0.3.2 · Miễn phí và mã nguồn mở (MIT)",
   "settings.aboutTagline": "Ghi màn hình với thu phóng điện ảnh, con trỏ mượt và khung kính mờ.",
   "settings.hotkeys": "Phím nóng ghi toàn cục",
   "settings.hotkeysUnavailable": "Phím nóng toàn cục không khả dụng.",

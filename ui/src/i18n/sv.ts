@@ -211,7 +211,7 @@ export const sv: Catalog = {
     "Fönstertitlar kan innehålla dokumentnamn, e-postämnen eller webbadresser. Av som standard: inspelaren sparar bara ett anonymt fönster-ID (tillräckligt för att autozoom ska märka fönsterbyten).",
   "settings.offline": "Frostcap fungerar offline: inspelningar, projekt och inställningar stannar på den här datorn. Ingen analys, inga nätverksanrop.",
   "settings.about": "Om",
-  "settings.aboutMeta": "Version 0.3.1 · Gratis och öppen källkod (MIT)",
+  "settings.aboutMeta": "Version 0.3.2 · Gratis och öppen källkod (MIT)",
   "settings.aboutTagline": "Skärminspelning med filmiska zoomar, mjuka markörer och frostad inramning.",
   "settings.hotkeys": "Globala kortkommandon för inspelning",
   "settings.hotkeysUnavailable": "Globala kortkommandon är inte tillgängliga.",
