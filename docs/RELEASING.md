@@ -55,7 +55,7 @@ The workflow has four jobs, each with only the permissions it needs:
    `{"build":{"beforeBuildCommand":""},"bundle":{"active":true,"targets":["nsis"]}}` via
    `tauri build --config ... -- --locked`, so the already-built UI is not reinstalled and
    cargo refuses a stale `Cargo.lock`), copies `target/release/frostcap.exe` as the **portable exe**,
-   builds `frostcap-mcp` and copies it as `Frostcap_X.Y.Z_x64-mcp.exe`, writes `SHA256SUMS.txt` (all three exes) and uploads everything as a workflow artefact. The same connector is also inside `frostcap.exe` (`--mcp`).
+   writes `SHA256SUMS.txt` and uploads all three as a workflow artefact. The AI connector is inside `frostcap.exe` (`--mcp`), so no extra file is released.
 2. **deny** (`contents: read`): `cargo deny check` (licenses, advisories, bans, sources).
 3. **attest** (`id-token: write`, `attestations: write`): signs a SLSA build-provenance
    attestation for the two executables and `SHA256SUMS.txt`.
@@ -121,7 +121,7 @@ Releases are currently **unsigned**. The signing policy the project would apply 
 
 **The maintainers have not verified the current eligibility rules, pricing or terms of
 SignPath or Azure Trusted Signing.** Check them before applying. Whichever is chosen, sign
-the installer, the portable exe and the connector exe (and ideally `frostcap.exe` before it is packed into
+both the installer and the portable exe (and ideally `frostcap.exe` before it is packed into
 the installer), then compute checksums **after** signing. Tauri supports a custom
 `bundle.windows.signCommand` for this.
 
@@ -131,7 +131,7 @@ service's GitHub integration or encrypted Actions secrets scoped to the release 
 ## 4. Publish
 
 1. Open the draft release, check the assets (installer, portable exe, `SHA256SUMS.txt`).
-2. Download the executables on a clean Windows 11 machine (and Windows 10 if supported),
+2. Download both executables on a clean Windows 11 machine (and Windows 10 if supported),
    verify the checksums, install, record a short clip with mic + system audio, export it.
 3. Paste the release notes, then **Publish release**.
 

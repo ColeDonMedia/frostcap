@@ -217,7 +217,7 @@ export const en = {
     "Window titles can contain document names, email subjects or URLs. Off by default: the recorder only stores an anonymous window id (enough for auto-zoom to notice window switches).",
   "settings.offline": "Frostcap works offline: recordings, projects and settings stay on this computer. No analytics, no network requests.",
   "settings.about": "About",
-  "settings.aboutMeta": "Version 0.3.3 · Free and open source (MIT)",
+  "settings.aboutMeta": "Version 0.3.2 · Free and open source (MIT)",
   "settings.aboutTagline": "Screen recording with cinematic zooms, smooth cursors and frosted framing.",
   "settings.hotkeys": "Global recording hotkeys",
   "settings.hotkeysUnavailable": "Global hotkeys are not available.",
