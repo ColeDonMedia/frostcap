@@ -211,7 +211,7 @@ export const it: Catalog = {
     "I titoli delle finestre possono contenere nomi di documenti, oggetti di email o URL. Disattivato per impostazione predefinita: il registratore memorizza solo un ID anonimo della finestra (sufficiente perché lo zoom automatico rilevi i cambi di finestra).",
   "settings.offline": "Frostcap funziona offline: registrazioni, progetti e impostazioni restano su questo computer. Nessuna analisi, nessuna richiesta di rete.",
   "settings.about": "Informazioni",
-  "settings.aboutMeta": "Versione 0.3.2 · Gratuito e open source (MIT)",
+  "settings.aboutMeta": "Versione 0.3.3 · Gratuito e open source (MIT)",
   "settings.aboutTagline": "Registrazione dello schermo con zoom cinematografici, cursori fluidi e inquadratura smerigliata.",
   "settings.hotkeys": "Tasti di scelta rapida globali per la registrazione",
   "settings.hotkeysUnavailable": "I tasti di scelta rapida globali non sono disponibili.",
