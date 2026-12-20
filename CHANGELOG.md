@@ -6,11 +6,6 @@ a patch version fixes bugs.
 
 ## [Unreleased]
 
-## [0.3.3] - 2026-12-20
-
-### Added
-- The release now also includes the standalone AI connector as `Frostcap_<version>_x64-mcp.exe` (checksummed and attested like the other files). The connector is still built into `frostcap.exe --mcp`.
-
 ## [0.3.2] - 2026-12-19
 
 ### Fixed

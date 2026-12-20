@@ -212,7 +212,7 @@ export const tr: Catalog = {
     "Pencere başlıkları belge adları, e-posta konuları veya URL'ler içerebilir. Varsayılan olarak kapalıdır: kayıt yalnızca anonim bir pencere kimliği saklar (otomatik yakınlaştırmanın pencere değişikliklerini fark etmesi için yeterlidir).",
   "settings.offline": "Frostcap çevrimdışı çalışır: kayıtlar, projeler ve ayarlar bu bilgisayarda kalır. Analiz yok, ağ isteği yok.",
   "settings.about": "Hakkında",
-  "settings.aboutMeta": "Sürüm 0.3.3 · Ücretsiz ve açık kaynak (MIT)",
+  "settings.aboutMeta": "Sürüm 0.3.2 · Ücretsiz ve açık kaynak (MIT)",
   "settings.aboutTagline": "Sinematik yakınlaştırmalar, yumuşak imleçler ve buzlu çerçeveyle ekran kaydı.",
   "settings.hotkeys": "Genel kayıt kısayol tuşları",
   "settings.hotkeysUnavailable": "Genel kısayol tuşları kullanılamıyor.",

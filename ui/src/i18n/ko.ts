@@ -205,7 +205,7 @@ export const ko: Catalog = {
     "창 제목에는 문서 이름, 이메일 제목, URL이 포함될 수 있습니다. 기본값은 꺼짐이며, 녹화 시 익명의 창 ID만 저장합니다(자동 확대/축소가 창 전환을 인식하기에 충분합니다).",
   "settings.offline": "Frostcap은 오프라인으로 작동합니다. 녹화, 프로젝트, 설정은 이 컴퓨터에만 저장됩니다. 분석 도구도, 네트워크 요청도 없습니다.",
   "settings.about": "정보",
-  "settings.aboutMeta": "버전 0.3.3 · 무료 오픈 소스 (MIT)",
+  "settings.aboutMeta": "버전 0.3.2 · 무료 오픈 소스 (MIT)",
   "settings.aboutTagline": "시네마틱 확대/축소, 부드러운 커서, 프로스트 프레임을 갖춘 화면 녹화.",
   "settings.hotkeys": "전역 녹화 단축키",
   "settings.hotkeysUnavailable": "전역 단축키를 사용할 수 없습니다.",

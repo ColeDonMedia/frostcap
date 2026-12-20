@@ -205,7 +205,7 @@ export const zhCN: Catalog = {
     "窗口标题可能包含文档名称、邮件主题或网址。默认关闭: 录制时只保存匿名的窗口 ID (足以让自动缩放察觉窗口切换)。",
   "settings.offline": "Frostcap 可离线工作: 录制、项目和设置都保存在这台电脑上。无分析统计，无网络请求。",
   "settings.about": "关于",
-  "settings.aboutMeta": "版本 0.3.3 · 免费开源 (MIT)",
+  "settings.aboutMeta": "版本 0.3.2 · 免费开源 (MIT)",
   "settings.aboutTagline": "电影级缩放、平滑光标和磨砂画框的屏幕录制。",
   "settings.hotkeys": "全局录制热键",
   "settings.hotkeysUnavailable": "全局热键不可用。",

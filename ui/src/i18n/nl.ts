@@ -211,7 +211,7 @@ export const nl: Catalog = {
     "Venstertitels kunnen documentnamen, e-mailonderwerpen of URL's bevatten. Standaard uit: de recorder slaat alleen een anonieme venster-id op (genoeg voor automatisch zoomen om vensterwisselingen te merken).",
   "settings.offline": "Frostcap werkt offline: opnamen, projecten en instellingen blijven op deze computer. Geen analyses, geen netwerkverzoeken.",
   "settings.about": "Over",
-  "settings.aboutMeta": "Versie 0.3.3 · Gratis en open source (MIT)",
+  "settings.aboutMeta": "Versie 0.3.2 · Gratis en open source (MIT)",
   "settings.aboutTagline": "Schermopname met filmische zooms, vloeiende cursors en mat-glazen kadering.",
   "settings.hotkeys": "Algemene opnamesneltoetsen",
   "settings.hotkeysUnavailable": "Algemene sneltoetsen zijn niet beschikbaar.",

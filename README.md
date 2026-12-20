@@ -13,10 +13,10 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-389AF5"></a>
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0752F1">
-  <a href="../../releases/latest"><img alt="Version: 0.3.3" src="https://img.shields.io/badge/version-0.3.3-4ED2FB"></a>
+  <a href="../../releases/latest"><img alt="Version: 0.3.2" src="https://img.shields.io/badge/version-0.3.2-4ED2FB"></a>
 </p>
 
-> **Version 0.3.3.** [Download it](../../releases/latest) or build from source.
+> **Version 0.3.2.** [Download it](../../releases/latest) or build from source.
 > Everything below is implemented and covered by automated tests. Capture has been tried most on Windows 11 with one or two monitors; reports from other setups (Windows 10, three or more monitors, unusual GPUs) are welcome.
 
 ## Features
@@ -86,7 +86,7 @@
 
 `frostcap-mcp` is a small local MCP server, built into `frostcap.exe`, that lets any [Model Context Protocol](https://modelcontextprotocol.io) client (an AI assistant or agent from any vendor, or your own script) record and edit with Frostcap. It is only a connector: it runs on your PC over stdio, adds no AI to Frostcap and makes no network requests.
 
-The connector is built into `frostcap.exe` (installer or portable): running `frostcap.exe --mcp` serves it over stdio with no window, so there is nothing extra to download. If you prefer a separate file, the Releases page also has `Frostcap_<version>_x64-mcp.exe`, which behaves the same. Register it with your client as a local stdio server whose command is `frostcap.exe` with the argument `--mcp`. Most clients take a config entry like this:
+The connector is built into `frostcap.exe` (installer or portable): running `frostcap.exe --mcp` serves it over stdio with no window, so there is nothing extra to download. Register it with your client as a local stdio server whose command is `frostcap.exe` with the argument `--mcp`. Most clients take a config entry like this:
 
 ```json
 { "mcpServers": { "frostcap": { "command": "C:\\path\\to\\frostcap.exe", "args": ["--mcp"] } } }
@@ -94,7 +94,7 @@ The connector is built into `frostcap.exe` (installer or portable): running `fro
 
 For Claude Code: `claude mcp add frostcap -- "C:\path\to\frostcap.exe" --mcp`.
 
-To build the standalone program yourself: `cargo build -p frostcap-mcp --release`. Use its path as the `command` with no `args`.
+Building from source also produces a standalone `frostcap-mcp.exe` (`cargo build -p frostcap-mcp --release`) that behaves the same.
 
 Tools: `list_sources`, `start_recording`, `stop_recording`, `recording_status`, `get_project`, `auto_zoom`, `add_zoom`, `add_caption`, `add_annotation`, `cut`, `export` (MP4, GIF or APNG).
 
@@ -126,7 +126,6 @@ Download the latest version from the [Releases](../../releases/latest) page:
 
 - `Frostcap_<version>_x64-setup.exe` - installer
 - `Frostcap_<version>_x64-portable.exe` - single exe, no installation
-- `Frostcap_<version>_x64-mcp.exe` - the [AI connector](#ai-connector-mcp) as a small standalone program (optional; the same connector is inside `frostcap.exe --mcp`)
 - `SHA256SUMS.txt` - checksums ([how to verify](docs/RELEASING.md#verifying-a-download))
 
 The exes are not code-signed yet ([why](docs/CODE_SIGNING.md)), so Windows SmartScreen may
