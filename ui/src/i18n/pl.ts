@@ -205,7 +205,7 @@ export const pl: Catalog = {
     "Tytuły okien mogą zawierać nazwy dokumentów, tematy wiadomości lub adresy URL. Domyślnie wyłączone: nagrywarka zapisuje tylko anonimowy identyfikator okna (wystarczy, by autopowiększenie zauważało przełączanie okien).",
   "settings.offline": "Frostcap działa offline: nagrania, projekty i ustawienia zostają na tym komputerze. Bez analityki i żądań sieciowych.",
   "settings.about": "Informacje",
-  "settings.aboutMeta": "Wersja 0.3.2 · Bezpłatny i open source (MIT)",
+  "settings.aboutMeta": "Wersja 0.3.3 · Bezpłatny i open source (MIT)",
   "settings.aboutTagline": "Nagrywanie ekranu z filmowymi powiększeniami, płynnym kursorem i matową ramką.",
   "settings.hotkeys": "Globalne skróty nagrywania",
   "settings.hotkeysUnavailable": "Globalne skróty są niedostępne.",
