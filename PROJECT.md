@@ -25,7 +25,7 @@ See DECISIONS.md.
 
 ## Current state
 - Released builds: recording, editing, export, 21 interface languages, built-in AI connector (`--mcp`).
-- 0.4.0 (being released): ready-made and animated shapes, crop after recording, and webcam backgrounds without a green screen (Google's on-device model). Tried in the built app on a real clip, preview and export. Not tried in an installed copy.
+- 0.4.0 (released 2026-12-23): ready-made and animated shapes, crop after recording, and webcam backgrounds without a green screen (Google's on-device model). Webcam backgrounds were tried in the built app on a real clip, preview and export; the shapes and crop screens were not. Not tried in an installed copy.
 
 ## Known problems
 - Person finder: hard straight edge where you reach the camera frame's edge, slight halo in blur, shimmer on close-ups and an arm pointed at the camera. Exports are slower.
@@ -46,4 +46,4 @@ TODO
 
 ## Next steps
 1. Look at the shapes and crop screens in a running app.
-2. Publish 0.4.0 and try the installer on a clean computer.
+2. Try the 0.4.0 installer on a clean computer.

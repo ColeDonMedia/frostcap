@@ -1,26 +1,27 @@
 # Handoff
-Covers-through: 6e3b9d545d008321132df481d6abc539681ef22e
+Covers-through: 3ea3ae5b266122809121574c95f92e464e6c0f33
 
 ## Done
-- Shapes, crop and webcam backgrounds without a green screen, on `feat/background-blur`.
-- Version 0.4.0 set everywhere, release notes and privacy note written, licence file now ships with the downloads.
-- Security review: approved (through 6e3b9d5).
+- 0.4.0 (shapes, crop, webcam backgrounds) released and marked latest: PR 29 merged as 3ea3ae5, tag `v0.4.0`, installer, portable exe, checksums and licence file attached.
+- All 4 GitHub checks passed on the pull request and on `main`; security review approved; stricter unmaintained-library check ok.
+- After publishing: app started, window shown, about 385 MB memory (limit 600).
 
 ## Half-done
-- The owner asked to ship. Final checks, `ship-mark`, push, merge, tag `v0.4.0` and publishing the draft release remain.
+- Nothing.
 
 ## Do first
-- Finish the full sweep, then follow `docs/RELEASING.md`. Check the draft has `THIRD_PARTY_LICENSES.md`.
+- Try the 0.4.0 installer on a clean computer.
+- `feat/background-blur` is superseded by PR 29: do not push it.
+- The record commits on `main` are local only.
 
 ## Failed or not verified
+- Shapes and crop screens not looked at in a running app. Licence file inside the installer not inspected (it is in the bundle config).
 - Person finder: straight edge at the camera frame edge, halo in blur, shimmer on close-ups and pointed arm. Translations not native-reviewed.
 - The AI connector has no control for the person-finder switch.
 - A hand-edited, unreadable webcam gradient may preview differently from the export.
-- Webcam panel not walked by keyboard or screen reader, not checked at 320px or 200% zoom, contrast not measured.
-- The finder-failed message was never seen on screen.
-- Exports smaller than about 64x48 pixels fail.
-- Installer not tried on a clean computer. GitHub release build takes about 17 minutes (kit budget 10).
-- Model and training files are in `D:\frostcap-ml\` (private clip there; never commit).
+- Webcam panel not walked by keyboard or screen reader, not checked at 320px or 200% zoom, contrast not measured; finder-failed message never seen.
+- Exports smaller than about 64x48 pixels fail. Released files were not downloaded and run.
+- The kit's desktop check reported 23 MB here (too low); memory above was summed by process tree.
 
 ## Questions waiting for the user
 - None.

@@ -9,15 +9,15 @@ a patch version fixes bugs.
 ## [0.4.0] - 2026-12-23
 
 ### Added
-- Webcam backgrounds without a green screen: "Find me without a green screen" (off by default) cuts you out, or puts a colour, gradient, picture or blur behind you. A small model runs on your PC; export is slower and edges can shimmer. (71be92d)
-- Crop the screen recording after recording, in the editor's Frame tab: aspect presets (original, 16:9, 1:1, 4:3, 9:16) or a percentage off each edge, with Reset. The original video is not changed, zooms and annotations stay on the same spot of the picture, and the AI connector has a matching `set_crop` tool. (9ae5e5d)
+- Webcam backgrounds without a green screen: "Find me without a green screen" (off by default) cuts you out, or puts a colour, gradient, picture or blur behind you. A small model runs on your PC; export is slower and edges can shimmer. (#29)
+- Crop the screen recording after recording, in the editor's Frame tab: aspect presets (original, 16:9, 1:1, 4:3, 9:16) or a percentage off each edge, with Reset. The original video is not changed, zooms and annotations stay on the same spot of the picture, and the AI connector has a matching `set_crop` tool. (#29)
 - Ready-made shapes in the editor's Annotate tab: callout, badge, underline, pulse, text, arrow, line, rectangle, ellipse and highlight, with grow, draw on, slide, pop, fade and blink motions. Add one at the playhead or drag on the preview to place it. It uses the same code as the AI connector.
 
 ### Changed
-- Project rules now allow a small AI model that runs on your PC, for effects you turn on. The webcam person finder above is the first. (551b911)
+- Project rules now allow a small AI model that runs on your PC, for effects you turn on. The webcam person finder above is the first. (#29)
 
 ### Fixed
-- The sidebar showed version 0.1; it now shows the release's version. (6858f64)
+- The sidebar showed version 0.1; it now shows the release's version. (#29)
 - The editor preview now fills boxes, ellipses and highlights as strongly as the exported video does.
 - The third-party licence notices now ship with the installer and as a release download.
 
