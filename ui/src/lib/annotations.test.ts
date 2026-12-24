@@ -121,3 +121,45 @@ describe("duplicateAnnotation", () => {
     expect(d.x + d.w).toBeLessThanOrEqual(1);
   });
 });
+
+describe("annotations on a cropped recording", () => {
+  const crop = { x: 0.5, y: 0.5, w: 0.2, h: 0.2 };
+  const corner = { x: 0.7, y: 0.7 };
+
+  it("scales the smallest size a handle drag allows", () => {
+    const a = { ...newAnnotation("rect", "a", 0, 1000, corner, corner, {}, crop), x: 0.55, y: 0.55, w: 0.02, h: 0.006, x2: 0.57, y2: 0.556 };
+    const tiny = { x: 0.5, y: 0.5, w: 0.1, h: 0.1 };
+    expect(applyDrag(a, "s", 0, 0, tiny).h).toBeCloseTo(0.006, 9);
+    expect(applyDrag(a, "s", 0, -1, tiny).h).toBeCloseTo(0.002, 9);
+    expect(applyDrag(a, "e", -1, 0, tiny).w).toBeCloseTo(0.002, 9);
+  });
+
+  it("gives a click a size relative to the crop and keeps it inside", () => {
+    const a = newAnnotation("rect", "a", 0, 1000, corner, corner, {}, crop);
+    expect(a.w).toBeCloseTo(0.04, 9);
+    expect(a.h).toBeCloseTo(0.03, 9);
+    expect(a.x + a.w).toBeCloseTo(0.7, 9);
+    expect(a.y + a.h).toBeCloseTo(0.7, 9);
+    const l = newAnnotation("arrow", "l", 0, 1000, corner, corner, {}, crop);
+    for (const v of [l.x, l.x2, l.y, l.y2]) {
+      expect(v).toBeGreaterThanOrEqual(0.5);
+      expect(v).toBeLessThanOrEqual(0.7 + 1e-9);
+    }
+    expect(l.w).toBeCloseTo(0.03, 9);
+    expect(l.h).toBeCloseTo(0.02, 9);
+  });
+
+  it("measures click against drag relative to the crop", () => {
+    const a = newAnnotation("rect", "a", 0, 1000, { x: 0.55, y: 0.55 }, { x: 0.56, y: 0.56 }, {}, crop);
+    expect(a.w).toBeCloseTo(0.01, 9);
+  });
+
+  it("takes a separate vertical pick tolerance", () => {
+    const r = newAnnotation("rect", "a", 0, 1000, { x: 0.2, y: 0.2 }, { x: 0.6, y: 0.5 });
+    expect(hitTest(r, 0.608, 0.5, 0.01, 0.001)).toBe("se");
+    expect(hitTest(r, 0.6, 0.508, 0.01, 0.001)).toBeNull();
+    const l = newAnnotation("line", "l", 0, 1000, { x: 0.2, y: 0.2 }, { x: 0.6, y: 0.2 });
+    expect(hitTest(l, 0.4, 0.208, 0.01, 0.001)).toBeNull();
+    expect(hitTest(l, 0.4, 0.2008, 0.01, 0.001)).toBe("body");
+  });
+});

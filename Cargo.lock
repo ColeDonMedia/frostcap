@@ -967,11 +967,12 @@ dependencies = [
 
 [[package]]
 name = "frostcap"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "frostcap-core",
  "frostcap-export",
  "frostcap-mcp",
+ "frostcap-render",
  "serde",
  "serde_json",
  "tauri",
@@ -981,7 +982,7 @@ dependencies = [
 
 [[package]]
 name = "frostcap-core"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "frostcap-project",
  "serde",
@@ -993,7 +994,7 @@ dependencies = [
 
 [[package]]
 name = "frostcap-export"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "frostcap-core",
  "frostcap-project",
@@ -1004,7 +1005,7 @@ dependencies = [
 
 [[package]]
 name = "frostcap-mcp"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "frostcap-core",
  "frostcap-export",
@@ -1015,7 +1016,7 @@ dependencies = [
 
 [[package]]
 name = "frostcap-project"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1023,7 +1024,7 @@ dependencies = [
 
 [[package]]
 name = "frostcap-render"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "ab_glyph_rasterizer",
  "crc32fast",

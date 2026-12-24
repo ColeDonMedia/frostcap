@@ -66,6 +66,7 @@ $env:FROSTCAP_UPDATE_FIXTURES='1'; cargo test -p frostcap --lib golden; Remove-I
 | `recover_project` | `path` | `Project` (`status: "recovered"`) |
 | `scrub_project` | `path`, `keys: bool`, `titles: bool` | `Project` (saved) |
 | `generate_auto_zoom` | `project`, `preset?: "gentle"\|"balanced"\|"snappy"` | `ZoomSegment[]` |
+| `add_shape` | `project`, `shape` (`kind`, `startMs`, `endMs`, `x`, `y`, `w`, `h`, `x2`, `y2`, `text?`, `motion?`; see `fixtures/commands/add_shape.json`) | `Annotation[]`, only the new ones; nothing is saved |
 | `export_project` | `path`, `preset?: {aspect,width,height,fps,format} \| "raw"\|"mp4_1080p"\|"mp4_4k"\|"web720p"`, `outPath` (.mp4/.gif/.apng), `jobId?` | `{ jobId, outPath, bytes, baked, preset, output? }` |
 | `cancel_export` | `jobId` | `bool` |
 | `pick_project` | – | path or `null` |
@@ -82,6 +83,7 @@ $env:FROSTCAP_UPDATE_FIXTURES='1'; cargo test -p frostcap --lib golden; Remove-I
 | `write_selftest_report` | `report` (a JSON *string*, <= 1 MB; the length is checked before parsing) | `null`. Self-test only: writes `<Videos>/Frostcap/selftest-report.json` |
 | `selftest_cleanup` | `paths: string[]` | `null`. Self-test only: deletes a project folder that *this run* recorded and `frostcap-selftest-*.mp4` exports that *this run* wrote (both directly inside `Videos/Frostcap`); anything else is refused (nothing is deleted if any path is refused). After a successful export to `frostcap-selftest-*.mp4` the self-test run also gets that exact file added to the asset scope |
 | `pick_image` | – | path or `null`. Native picker for `.png`/`.jpg`/`.jpeg`; the path becomes importable this session |
+| `person_mask` | raw body: 256x144 RGB bytes | raw bytes, 256x144, 255 = person (the whole camera frame shrunk to that size). Any other body is an error |
 | `import_background` | `projectPath`, `sourcePath` | `{ file }` (`background-<hash>.png\|jpg`, copied into the project). `sourcePath` must come from `pick_image` (or be inside `Videos\Frostcap`), `.png/.jpg/.jpeg`, <= 20 MiB; the project must be a non-recording project under the path policy. The imported file is added to the asset scope (that exact file) so the editor preview can load it |
 | `suggest_cuts` | `projectPath`, `options?: { rmsThresholdDb -100..0 (-45), minIdleMs 200..600000 (1500), marginMs 0..5000 (200), cursorMinPx 0.5..200 (3) }` | `{ ranges: { startMs, endMs }[] }` (cuts to remove; not applied or saved). Out-of-range options are rejected, not clamped |
 | `encoder_capabilities` | – | `{ h264, vp9, av1, formats: ("mp4"\|"gif"\|"apng"\|"av1")[] }`. `export_project` / `export_batch` reject a `format` that is not listed (e.g. `"av1"` without an AV1 encoder: "this PC has no AV1 encoder ...") |
@@ -148,13 +150,13 @@ See `fixtures/project.sample.json` and `crates/frostcap-project/src/lib.rs`.
 Top level: `version, name, createdAtMs, source {kind: monitor|window|region,
 name, bounds, crop?}, canvas, fps, durationMs, media {screen, webcam?,
 webcamVideo?, micAudio?, systemAudio?}, tracks {cursor, clicks, keys, focus},
-edits {zoomSegments, trims, style, captions, splits, ui?}, pauses?, status
+edits {zoomSegments, trims, style, crop?, captions, splits, ui?}, pauses?, status
 (recording|complete|recovered), warnings?, cursorBaked`.
 
 ### `edits` (what the exporter renders)
 
 Everything the editor previews is typed, so the exported file matches it.
-`edits = { zoomSegments, trims, style, captions, splits, speed, annotations, ui? }`. All new fields
+`edits = { zoomSegments, trims, style, crop?, captions, splits, speed, annotations, ui? }`. All new fields
 are optional on read (missing -> the editor default below) and always written.
 
 `edits.style` (the flat fields are unchanged):
@@ -181,6 +183,26 @@ carry them in a `{"v":1, frame, cursor, webcam, audio, captions, captionCues:
 `edits.style` / `edits` is filled from that blob (groups that are present
 win), so old projects keep their look. A project written by the new UI needs
 no migration. See `fixtures/legacy/project.ui-v1.json`.
+
+### Crop (`edits.crop`)
+
+`{ x, y, w, h }`: the visible part of the screen video, in fractions of the full
+source frame (`x, y` = top-left). Absent = the whole frame (never written for no
+crop). `x`, `y` in 0..0.9; `w`, `h` in 0.1..1; `x + w <= 1` and `y + h <= 1`
+(1e-6 slack for float sums). Enforced by `Project::validate`.
+
+Non-destructive: every other normalized coordinate (zoom centres, annotations,
+cursor, clicks) stays relative to the **full** frame. The window, frame, shadow
+and padding lay out around the cropped picture at its aspect; anything outside
+is clipped, and a zoom focus outside it is pulled to its edge. Export sizes that
+follow the source use `canvas` times `w, h`. A crop alone makes the `raw` preset
+render instead of copying `screen.mp4`. Unrelated to `source.crop` (the region
+picked before recording).
+
+Auto-zoom (`generate_auto_zoom`, connector `auto_zoom`) ignores activity outside
+the crop and keeps each zoomed view inside it. Zooms made before the crop was set
+keep their centres (a centre outside the crop is pulled to its edge); run
+auto-zoom again to refit them.
 
 ### Editor v2 fields (speed, annotations, webcam effects, images, devices)
 
@@ -242,8 +264,9 @@ plain `.png`/`.jpg`/`.jpeg` basename inside the project folder (<= 20 MiB,
 | `contrast` | 0..2 | `1` | |
 | `saturation` | 0..2 | `1` | |
 | `shadow` | 0..1 | `0.4` | bubble drop shadow strength |
+| `findPerson` | bool | `false` | find the person with the on-device model (no green screen); used instead of `chromaKey` |
 | `chromaKey` | `{ enabled, color, similarity, smoothness, spill }` | `false, "#00ff00", 0.4, 0.1, 0.5` | `similarity`, `smoothness`, `spill` each 0..1; a colour-distance key, no segmentation |
-| `background` | `{ kind, color, gradient, image?, blur }` | `none, "#11141c", style.background default gradient, -, 0.5` | what shows where the camera was keyed out: `kind` `"none"` (transparent) / `"color"` / `"gradient"` (CSS `linear-gradient`, first and last stop) / `"image"` (project-folder basename, same rules as `backgroundImage`) / `"blur"` (blurred, desaturated copy of the camera frame); `blur` 0..1. Only applies while `chromaKey.enabled` |
+| `background` | `{ kind, color, gradient, image?, blur }` | `none, "#11141c", style.background default gradient, -, 0.5` | what shows behind the keyed or person-found subject: `kind` `"none"` (transparent) / `"color"` / `"gradient"` (CSS `linear-gradient`, first and last stop) / `"image"` (project-folder basename, same rules as `backgroundImage`) / `"blur"` (blurred, desaturated copy of the camera frame); `blur` 0..1. Only applies while `chromaKey.enabled` or `findPerson` |
 
 `Rgba` colours are written `#rrggbb` (or `#rrggbbaa` when not opaque) and read as
 `#rgb`, `#rrggbb` or `#rrggbbaa`.

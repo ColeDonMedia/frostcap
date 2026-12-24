@@ -40,7 +40,7 @@ impl Policy {
 }
 
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const TOOL_NAMES: [&str; 11] = [
+const TOOL_NAMES: [&str; 12] = [
     "list_sources",
     "start_recording",
     "stop_recording",
@@ -51,6 +51,7 @@ const TOOL_NAMES: [&str; 11] = [
     "cut",
     "add_zoom",
     "add_annotation",
+    "set_crop",
     "export",
 ];
 
@@ -100,7 +101,7 @@ impl<B: Backend> Server<B> {
                     "protocolVersion": version,
                     "capabilities": { "tools": {} },
                     "serverInfo": { "name": "frostcap-mcp", "version": env!("CARGO_PKG_VERSION") },
-                    "instructions": "Frostcap screen recorder and editor. Record with start_recording, drive the target app with your own tools, then stop_recording, edit (auto_zoom, add_caption, add_annotation, cut, add_zoom) and export. add_annotation draws arrows, lines, text, boxes, callouts, numbered badges and pulses, and can animate them in (grow, draw, slide, pop, fade, blink). recording_status gives elapsedMs, the time to use for captions and annotations. Files stay under the Frostcap folder."
+                    "instructions": "Frostcap screen recorder and editor. Record with start_recording, drive the target app with your own tools, then stop_recording, edit (auto_zoom, add_caption, add_annotation, cut, add_zoom, set_crop) and export. add_annotation draws arrows, lines, text, boxes, callouts, numbered badges and pulses, and can animate them in (grow, draw, slide, pop, fade, blink). recording_status gives elapsedMs, the time to use for captions and annotations. Files stay under the Frostcap folder."
                 }))
             }
             "ping" => Ok(json!({})),
@@ -220,6 +221,18 @@ impl<B: Backend> Server<B> {
                 let (s, e) = (num("startMs")?, num("endMs")?);
                 let (x, y, sc) = (flt("x", 0.5), flt("y", 0.5), flt("scale", 2.0));
                 self.edit(a, |p| edits::add_zoom(p, s, e, x, y, sc))
+            }
+            "set_crop" => {
+                let rect = if a["clear"].as_bool() == Some(true) {
+                    None
+                } else {
+                    let get = |k: &str| {
+                        a[k].as_f64()
+                            .ok_or("set_crop needs x, y, w and h, or clear: true")
+                    };
+                    Some((get("x")?, get("y")?, get("w")?, get("h")?))
+                };
+                self.edit(a, |p| edits::set_crop(p, rect))
             }
             "add_annotation" => {
                 let (start_ms, end_ms) = (num("startMs")?, num("endMs")?);
@@ -449,6 +462,7 @@ fn tool_defs() -> Value {
         { "name": "add_caption", "description": "Add an on-screen caption between two times.", "inputSchema": obj(json!({ "projectDir": dir, "startMs": { "type": "integer" }, "endMs": { "type": "integer" }, "text": { "type": "string" } }), &["projectDir", "startMs", "endMs", "text"]) },
         { "name": "cut", "description": "Remove a time range from the output.", "inputSchema": obj(json!({ "projectDir": dir, "startMs": { "type": "integer" }, "endMs": { "type": "integer" } }), &["projectDir", "startMs", "endMs"]) },
         { "name": "add_zoom", "description": "Zoom into a point (x, y are 0..1 across the screen) between two times.", "inputSchema": obj(json!({ "projectDir": dir, "startMs": { "type": "integer" }, "endMs": { "type": "integer" }, "x": { "type": "number" }, "y": { "type": "number" }, "scale": { "type": "number", "description": "1 to 8, default 2" } }), &["projectDir", "startMs", "endMs"]) },
+        { "name": "set_crop", "description": "Crop the recorded screen video (non-destructive). x, y, w, h are fractions (0 to 1) of the full, uncropped screen: x,y = top-left, w,h = size (at least 0.1). Zoom and annotation positions stay relative to the full screen. Pass clear: true to show the whole screen again.", "inputSchema": obj(json!({ "projectDir": dir, "x": { "type": "number" }, "y": { "type": "number" }, "w": { "type": "number" }, "h": { "type": "number" }, "clear": { "type": "boolean" } }), &["projectDir"]) },
         { "name": "add_annotation", "description": "Draw on the screen between two times. Shapes: arrow, line (x,y to x2,y2), text, rect, ellipse, highlight, spotlight, blur, pixelate (hide private details), underline (a line under the box x,y,w,h), callout (dark panel, outline and text in the box), badge (numbered disc: text is the number), pulse (rings spreading from x,y out to width w; motionMs is one ring's length). Positions are 0..1 across the screen: x,y = top-left, arrow/line start or pulse centre; w,h = size; x2,y2 = arrow/line end. Add motion to animate the entrance: grow, draw (lines, arrows, boxes), slide, pop, fade over motionMs (default 600), or blink (motionMs = one on/off cycle). Style: color #RRGGBB, strokeWidth 1-40, fill, fontSize 8-200, opacity 0-1, cornerRadius 0-200, strength (blur), dim (spotlight), fadeMs (soft edges; not with motion). At most 8 shapes can show at once; a callout or badge counts as 3 while it is on screen.", "inputSchema": obj(json!({ "projectDir": dir, "shape": { "type": "string", "enum": ["arrow", "line", "text", "rect", "ellipse", "highlight", "spotlight", "blur", "pixelate", "underline", "callout", "badge", "pulse"] }, "startMs": { "type": "integer" }, "endMs": { "type": "integer" }, "x": { "type": "number" }, "y": { "type": "number" }, "w": { "type": "number" }, "h": { "type": "number" }, "x2": { "type": "number" }, "y2": { "type": "number" }, "text": { "type": "string", "description": "Required for text, callout and badge" }, "color": { "type": "string", "description": "#RRGGBB, default Frost Cyan" }, "strokeWidth": { "type": "number" }, "fill": { "type": "boolean" }, "fontSize": { "type": "number" }, "opacity": { "type": "number" }, "cornerRadius": { "type": "number" }, "strength": { "type": "number" }, "dim": { "type": "number" }, "fadeMs": { "type": "integer" }, "motion": { "type": "string", "enum": ["grow", "draw", "slide", "pop", "fade", "blink"] }, "motionMs": { "type": "integer" } }), &["projectDir", "shape", "startMs", "endMs"]) },
         { "name": "export", "description": "Render the edited video to mp4, gif or apng (animated PNG) under the Frostcap folder.", "inputSchema": obj(json!({ "projectDir": dir, "format": { "type": "string", "enum": ["mp4", "gif", "apng"] }, "out": { "type": "string", "description": "Output path inside the Frostcap folder (default Exports/<name>.<format>)" }, "overwrite": { "type": "boolean", "description": "Replace an existing output file (default false)" }, "width": { "type": "integer" }, "height": { "type": "integer" }, "fps": { "type": "integer" } }), &["projectDir"]) }
     ])
@@ -563,6 +577,7 @@ mod tests {
             "cut",
             "add_zoom",
             "add_annotation",
+            "set_crop",
             "export",
         ] {
             assert!(names.contains(&n), "missing tool {n}");
@@ -635,6 +650,18 @@ mod tests {
                 .unwrap()
                 .contains("\"captions\": 1")
         );
+        let crop = |s: &mut _, mut args: serde_json::Value| {
+            args["projectDir"] = json!("T.frostcap");
+            tool(s, "set_crop", args)["result"]["isError"] == true
+        };
+        assert!(!crop(&mut s, json!({"x":0.1,"y":0.2,"w":0.5,"h":0.6})));
+        let saved = Project::load(&dir).unwrap().edits.crop.unwrap();
+        assert_eq!((saved.x, saved.y, saved.w, saved.h), (0.1, 0.2, 0.5, 0.6));
+        assert!(crop(&mut s, json!({"x":0.1})), "all four or clear");
+        assert!(crop(&mut s, json!({})), "all four or clear");
+        assert!(Project::load(&dir).unwrap().edits.crop.is_some());
+        assert!(!crop(&mut s, json!({"clear":true})));
+        assert_eq!(Project::load(&dir).unwrap().edits.crop, None);
     }
 
     #[test]

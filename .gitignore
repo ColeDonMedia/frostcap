@@ -67,3 +67,19 @@ desktop.ini
 $RECYCLE.BIN/
 # Local Claude Code / agent settings
 .claude/settings.local.json
+
+# ---- Starter kit local files and secrets -----------------------------------
+.claude/worktrees/
+.claude/logs/
+.claude/last-full-scan
+.claude/last-verified
+.claude/last-docs-check
+.claude/screens/
+.claude/ui-results/
+.claude/a11y-results-*.json
+.claude/speed-results*.json
+.claude/load-results.json
+.claude/desktop-results.json
+*.pem
+*.key
+credentials.json

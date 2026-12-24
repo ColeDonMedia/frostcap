@@ -7,6 +7,7 @@ import { useEditor, outputDuration } from "../../store/editor";
 import { useApp } from "../../store/app";
 import { Segmented, Select, ToggleRow, softSpring } from "../../components/ui";
 import type { AspectPreset, ExportFormat, OutputPreset } from "../../types";
+import { croppedSize } from "../../lib/crop";
 import { fmtClock } from "../../lib/format";
 import { trapTab } from "../../lib/focus";
 import { t, type MessageKey } from "../../i18n";
@@ -84,7 +85,10 @@ export function ExportSheet({ aspect: initialAspect, onClose }: { aspect: Aspect
   // Picked path must match the format's extension.
   useEffect(() => setOutPath((p) => (p && !p.toLowerCase().endsWith(`.${ext}`) ? null : p)), [ext]);
 
-  const d = raw ? { width: project.media.width, height: project.media.height } : dims(aspect, quality);
+  // The exporter rounds to even sizes of at least 16 px (frostcap-render `ExportPreset::resolve`).
+  const even = (n: number) => Math.max(16, Math.round(n / 2) * 2);
+  const cut = croppedSize(project);
+  const d = raw ? { width: even(cut.width), height: even(cut.height) } : dims(aspect, quality);
   const preset: OutputPreset | "raw" = raw ? "raw" : { aspect, width: d.width, height: d.height, fps, format };
 
   // Focus trap + Escape (ignored while exporting; use Cancel export).

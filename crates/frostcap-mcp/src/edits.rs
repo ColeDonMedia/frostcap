@@ -1,7 +1,7 @@
 //! Pure edit operations on a [`Project`]; the MCP tools load, call one of these, and save.
 
 use frostcap_project::{
-    CaptionCue, Easing, NormPoint, Project, SegmentOrigin, TrimRange, ZoomSegment,
+    CaptionCue, CropRect, Easing, NormPoint, Project, SegmentOrigin, TrimRange, ZoomSegment,
 };
 use serde_json::{Value, json};
 
@@ -83,6 +83,28 @@ pub fn add_zoom(
     Ok(())
 }
 
+/// Crop the screen video to `(x, y, w, h)` (fractions of the full frame), or clear the
+/// crop with `None`. Out-of-range values are refused, not adjusted.
+pub fn set_crop(p: &mut Project, rect: Option<(f64, f64, f64, f64)>) -> Result<(), String> {
+    let crop = match rect {
+        Some((x, y, w, h)) => {
+            let c = CropRect { x, y, w, h };
+            let close = |a: f64, b: f64| (a - b).abs() < 1e-6;
+            let k = c.clamped();
+            if !(close(k.x, x) && close(k.y, y) && close(k.w, w) && close(k.h, h)) {
+                return Err(
+                    "crop needs w and h of at least 0.1, inside the frame: x + w <= 1 and y + h <= 1"
+                        .into(),
+                );
+            }
+            (k.w < 1.0 || k.h < 1.0).then_some(k)
+        }
+        None => None,
+    };
+    p.edits.crop = crop;
+    Ok(())
+}
+
 /// A project name comes from a file the connector may not have written: cap it and drop
 /// control characters so it cannot carry a long block of instructions to the client.
 fn plain_name(name: &str) -> String {
@@ -100,6 +122,7 @@ pub fn summary(p: &Project) -> Value {
         "cuts": p.edits.trims.len(),
         "captions": p.edits.captions.len(),
         "annotations": p.edits.annotations.len(),
+        "crop": p.edits.crop.map(|c| json!({ "x": c.x, "y": c.y, "w": c.w, "h": c.h })),
     })
 }
 
@@ -120,6 +143,37 @@ mod tests {
     }
 
     #[test]
+    fn the_small_shapes_a_tenth_size_crop_asks_for_are_accepted() {
+        // What the editor's `shapeSpec` sends with a 10% crop.
+        for json in [
+            r#"{"kind":"arrow","startMs":0,"endMs":3000,"x":0.485,"y":0.51,"x2":0.515,"y2":0.49}"#,
+            r#"{"kind":"line","startMs":0,"endMs":3000,"x":0.485,"y":0.5,"x2":0.515,"y2":0.5}"#,
+            r#"{"kind":"text","startMs":0,"endMs":3000,"x":0.485,"y":0.493,"w":0.03,"h":0.014,"text":"Note"}"#,
+            r#"{"kind":"rect","startMs":0,"endMs":3000,"x":0.485,"y":0.493,"w":0.03,"h":0.014}"#,
+            r#"{"kind":"ellipse","startMs":0,"endMs":3000,"x":0.485,"y":0.493,"w":0.03,"h":0.014}"#,
+            r#"{"kind":"highlight","startMs":0,"endMs":3000,"x":0.485,"y":0.493,"w":0.03,"h":0.014}"#,
+            r#"{"kind":"spotlight","startMs":0,"endMs":3000,"x":0.485,"y":0.493,"w":0.03,"h":0.014}"#,
+            r#"{"kind":"blur","startMs":0,"endMs":3000,"x":0.485,"y":0.493,"w":0.03,"h":0.014}"#,
+            r#"{"kind":"pixelate","startMs":0,"endMs":3000,"x":0.485,"y":0.493,"w":0.03,"h":0.014}"#,
+            r#"{"kind":"underline","startMs":0,"endMs":3000,"x":0.485,"y":0.497,"w":0.03,"h":0.006}"#,
+            r#"{"kind":"callout","startMs":0,"endMs":3000,"x":0.485,"y":0.493,"w":0.03,"h":0.014,"text":"Note"}"#,
+            r#"{"kind":"badge","startMs":0,"endMs":3000,"x":0.496,"y":0.492889,"w":0.008,"h":0.014222,"text":"Note"}"#,
+            r#"{"kind":"pulse","startMs":0,"endMs":3000,"x":0.5,"y":0.5,"w":0.012}"#,
+        ] {
+            for motion in [None, Some("pop")] {
+                let mut s: AnnotationSpec = serde_json::from_str(json).unwrap();
+                if s.kind != "pulse" {
+                    s.motion = motion.map(str::to_owned);
+                }
+                let mut p = sample();
+                add_annotation(&mut p, &s).unwrap_or_else(|e| panic!("{json}: {e}"));
+                assert!(!p.edits.annotations.is_empty(), "{json}");
+                p.validate().unwrap_or_else(|e| panic!("{json}: {e}"));
+            }
+        }
+    }
+
+    #[test]
     fn caption_is_added_and_validated() {
         let mut p = sample();
         add_caption(&mut p, 500, 2_000, "Click Log In").unwrap();
@@ -132,6 +186,34 @@ mod tests {
         assert!(add_caption(&mut p, 0, 20_000, "x").is_err(), "past the end");
         assert!(add_caption(&mut p, 0, 100, "  ").is_err(), "blank text");
         p.validate().unwrap();
+    }
+
+    #[test]
+    fn crop_is_set_reported_and_cleared() {
+        let mut p = sample();
+        set_crop(&mut p, Some((0.25, 0.1, 0.5, 0.6))).unwrap();
+        let c = p.edits.crop.unwrap();
+        assert_eq!((c.x, c.y, c.w, c.h), (0.25, 0.1, 0.5, 0.6));
+        assert_eq!(
+            summary(&p)["crop"],
+            json!({"x": 0.25, "y": 0.1, "w": 0.5, "h": 0.6})
+        );
+        p.validate().unwrap();
+        for bad in [
+            (0.0, 0.0, 0.05, 1.0),
+            (0.6, 0.0, 0.5, 1.0),
+            (-0.1, 0.0, 0.5, 0.5),
+            (f64::NAN, 0.0, 0.5, 0.5),
+        ] {
+            assert!(set_crop(&mut p, Some(bad)).is_err(), "{bad:?}");
+            assert_eq!(p.edits.crop, Some(c), "a rejected crop changes nothing");
+        }
+        set_crop(&mut p, None).unwrap();
+        assert_eq!(p.edits.crop, None);
+        assert_eq!(summary(&p)["crop"], Value::Null);
+        // The whole frame is no crop.
+        set_crop(&mut p, Some((0.0, 0.0, 1.0, 1.0))).unwrap();
+        assert_eq!(p.edits.crop, None);
     }
 
     #[test]

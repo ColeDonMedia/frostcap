@@ -12,11 +12,15 @@ export function Switch({
   onChange,
   label,
   id,
+  disabled,
+  describedBy,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
   label: string;
+  describedBy?: string;
   id?: string;
+  disabled?: boolean;
 }) {
   return (
     <button
@@ -25,7 +29,9 @@ export function Switch({
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      aria-describedby={describedBy}
       className="switch"
+      disabled={disabled}
       onClick={() => onChange(!checked)}
     >
       <m.span className="switch__knob" animate={{ x: checked ? 18 : 0 }} transition={spring} />
@@ -158,7 +164,9 @@ export function Select<T extends string | number>({
   onChange,
   hideLabel,
   disabled,
+  describedBy,
 }: {
+  describedBy?: string;
   label: string;
   value: T;
   options: { value: T; label: string }[];
@@ -176,6 +184,7 @@ export function Select<T extends string | number>({
         id={id}
         className="select"
         disabled={disabled}
+        aria-describedby={describedBy}
         value={String(value)}
         onChange={(e) => {
           const raw = e.target.value;
@@ -201,11 +210,16 @@ export function ToggleRow({
   checked,
   onChange,
   ariaLabel,
+  disabled,
+  describedBy,
 }: {
   label: string;
   hint?: string;
+  /** Ids of notes outside the row that belong to this switch. */
+  describedBy?: string;
   /** Accessible name when the visible label is ambiguous (e.g. several "Mute" switches). */
   ariaLabel?: string;
+  disabled?: boolean;
   checked: boolean;
   onChange: (v: boolean) => void;
 }) {
@@ -215,12 +229,12 @@ export function ToggleRow({
       <label htmlFor={id} className="field__label">
         {label}
         {hint && (
-          <span className="field__hint" style={{ display: "block" }}>
+          <span id={`${id}-hint`} className="field__hint" style={{ display: "block" }}>
             {hint}
           </span>
         )}
       </label>
-      <Switch id={id} checked={checked} onChange={onChange} label={ariaLabel ?? label} />
+      <Switch id={id} checked={checked} onChange={onChange} label={ariaLabel ?? label} disabled={disabled} describedBy={[hint && `${id}-hint`, describedBy].filter(Boolean).join(" ") || undefined} />
     </div>
   );
 }

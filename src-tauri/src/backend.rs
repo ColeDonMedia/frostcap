@@ -24,7 +24,7 @@ use frostcap_core::autozoom::{self, ZoomPreset};
 use frostcap_core::error::Error;
 use frostcap_core::hotkeys::{Bindings, HotkeyAction, Hotkeys};
 use frostcap_core::input::KeyCapture;
-use frostcap_core::project::{Project, ZoomSegment};
+use frostcap_core::project::{Annotation, Project, ZoomSegment};
 use frostcap_core::recent::{self, RecentProject};
 use frostcap_core::recorder::{self, RecordOptions, RecordingSession};
 use frostcap_core::region::{self, RegionSelection};
@@ -859,6 +859,19 @@ pub fn generate_auto_zoom(
     ))
 }
 
+/// The annotations for one shape, composite or animation, built by the same code
+/// the MCP connector uses (pure; returns only the new ones, does not save).
+#[tauri::command(async)]
+pub fn add_shape(
+    mut project: Project,
+    shape: frostcap_mcp::AnnotationSpec,
+) -> CmdResult<Vec<Annotation>> {
+    project.validate()?;
+    let before = project.edits.annotations.len();
+    frostcap_mcp::add_annotation(&mut project, &shape).map_err(Error::InvalidProject)?;
+    Ok(project.edits.annotations.split_off(before))
+}
+
 // ------------------------------------------------------------------- export
 
 /// Export a project. Progress: `export://progress` keyed by `jobId` (pass your
@@ -1031,6 +1044,17 @@ pub fn pick_image(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Optio
     Ok(picked)
 }
 
+/// Person mask of a preview camera frame: raw 256x144 RGB in, one byte per pixel out.
+#[tauri::command(async)]
+pub fn person_mask(request: tauri::ipc::Request<'_>) -> CmdResult<tauri::ipc::Response> {
+    let mask = match request.body() {
+        tauri::ipc::InvokeBody::Raw(rgb) => frostcap_render::segment::mask_from_rgb(rgb),
+        tauri::ipc::InvokeBody::Json(_) => None,
+    };
+    mask.map(tauri::ipc::Response::new)
+        .ok_or_else(|| CommandError::internal("expected a 256x144 RGB picture"))
+}
+
 /// Copy a picked image into the project as `background-<hash>.png|jpg` and return the
 /// file name. The project must be under the projects root (or opened this session)
 /// and not recording; the image must come from `pick_image` (<= 20 MiB, png/jpg).
@@ -1163,6 +1187,30 @@ pub fn reveal_in_folder(state: State<'_, AppState>, path: PathBuf) -> CmdResult<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn add_shape_returns_only_the_new_annotations_and_reports_bad_input() {
+        let mut project: Project =
+            serde_json::from_str(include_str!("../../fixtures/project.sample.json")).unwrap();
+        project.duration_ms = 10_000;
+        project.edits.annotations.clear();
+        let spec = |shape: &str| -> frostcap_mcp::AnnotationSpec {
+            serde_json::from_value(serde_json::json!({
+                "kind": shape, "startMs": 1000, "endMs": 4000,
+                "x": 0.3, "y": 0.4, "w": 0.3, "h": 0.1, "text": "Click here"
+            }))
+            .unwrap()
+        };
+        let first = add_shape(project.clone(), spec("callout")).unwrap();
+        assert_eq!(first.len(), 3, "box, outline and label");
+        project.edits.annotations = first.clone();
+        let more = add_shape(project.clone(), spec("underline")).unwrap();
+        assert_eq!(more.len(), 1, "earlier annotations are not repeated");
+        assert!(first.iter().all(|a| a.id != more[0].id));
+        let e = add_shape(project, spec("hexagon")).unwrap_err();
+        assert_eq!(e.code, frostcap_core::ErrorCode::InvalidProject);
+        assert!(e.message.contains("unknown shape"), "{}", e.message);
+    }
 
     #[test]
     fn slot_allows_one_start_at_a_time() {

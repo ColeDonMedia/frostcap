@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAPTION_MAX_CHARS, CAPTION_MAX_LINES, activeCaption, canvasToContent, contentToCanvas, ease, effectiveCursor, webcamVisible, wrapCaption, zoomAt } from "./render";
+import { CAPTION_MAX_CHARS, CAPTION_MAX_LINES, activeCaption, canvasToContent, contentRect, contentToCanvas, ease, effectiveCursor, renderFrame, viewRect, webcamVisible, wrapCaption, zoomAt, zoomTransform } from "./render";
 import type { Project, ZoomSegment } from "../types";
 
 describe("wrapCaption (security L1: bounded, linear, matches the Rust renderer)", () => {
@@ -160,5 +160,67 @@ describe("contentToCanvas (forward map for overlays) inverts canvasToContent", (
     expect(1080 - br.y).toBeGreaterThanOrEqual(30);
     const tall = contentToCanvas(0, 0, 608, 1080, flat, 0);
     expect(tall.x).toBeGreaterThanOrEqual(60 * (1080 / 1080));
+  });
+});
+
+describe("crop (the preview matches the exporter)", () => {
+  const crop = { x: 0.25, y: 0.1, w: 0.5, h: 0.6 };
+  const p = {
+    media: { width: 1600, height: 900 },
+    style: { padding: 8, frame: "minimal" },
+    zoomSegments: [] as ZoomSegment[],
+    crop,
+  } as unknown as Project;
+  const close = (r: { x: number; y: number; w: number; h: number }, want: number[]) => [r.x, r.y, r.w, r.h].forEach((v, i) => expect(v).toBeCloseTo(want[i], 6));
+  const zoomed = (cx: number, cy: number) => ({ ...p, zoomSegments: [{ id: "z", start: 0, end: 4000, cx, cy, scale: 2, easing: "linear", transitionMs: 0 }] }) as Project;
+
+  // The same numbers as cropped_layout_wraps_the_visible_picture in crates/frostcap-render/src/math.rs.
+  it("cropped layout matches the exporter", () => {
+    close(viewRect(1920, 1080, p), [403.851851851, 175.6, 1112.296296296, 750.8]);
+    close(contentRect(1920, 1080, p), [-152.296296296, 50.466666666, 2224.592592592, 1251.333333333]);
+    const whole = { ...p, crop: undefined } as Project;
+    expect(viewRect(1920, 1080, whole)).toEqual(contentRect(1920, 1080, whole));
+  });
+
+  it("a click stays inside the crop and round-trips through the zoom", () => {
+    expect(canvasToContent(0, 0, 1920, 1080, p, 0)).toEqual({ x: 0.25, y: 0.1 });
+    const far = canvasToContent(1920, 1080, 1920, 1080, p, 0);
+    expect(far.x).toBeCloseTo(0.75, 9);
+    expect(far.y).toBeCloseTo(0.7, 9);
+    const z = zoomed(0.6, 0.5);
+    const at = contentToCanvas(0.55, 0.45, 1920, 1080, z, 2000);
+    const back = canvasToContent(at.x, at.y, 1920, 1080, z, 2000);
+    expect(back.x).toBeCloseTo(0.55, 9);
+    expect(back.y).toBeCloseTo(0.45, 9);
+  });
+
+  it("pulls a zoom focus outside the crop to its edge", () => {
+    expect(zoomTransform(1920, 1080, zoomed(0.95, 0.99), 2000)).toEqual(zoomTransform(1920, 1080, zoomed(0.75, 0.7), 2000));
+  });
+
+  it("clips the recording to the visible picture", () => {
+    const calls: [string, number[]][] = [];
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (_, k: string) =>
+        k === "createLinearGradient" ? () => ({ addColorStop() {} }) : (...a: number[]) => void calls.push([k, a]),
+      set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+    const full = {
+      ...p,
+      style: { padding: 8, frame: "none", radius: 0, shadow: 0, background: { angle: 0, stops: ["#000"] }, cursor: { visible: false, clickRipple: false, smooth: false }, keys: { show: false }, captions: { enabled: false }, webcam: { enabled: false } },
+      annotations: [],
+      clicks: [],
+      keys: [],
+      captions: [],
+      cursorBaked: false,
+    } as unknown as Project;
+    const frame = {} as HTMLCanvasElement;
+    renderFrame(ctx, 1920, 1080, full, 0, { frame });
+    const draw = calls.findIndex(([k]) => k === "drawImage");
+    const c = contentRect(1920, 1080, full);
+    expect(calls[draw][1]).toEqual([frame, c.x, c.y, c.w, c.h]);
+    const v = viewRect(1920, 1080, full);
+    const clipped = calls.slice(0, draw).some(([k, a], i) => k === "rect" && a.join() === [v.x, v.y, v.w, v.h].join() && calls[i + 1][0] === "clip");
+    expect(clipped).toBe(true);
   });
 });

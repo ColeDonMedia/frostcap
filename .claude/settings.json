@@ -1,4 +1,18 @@
 {
+  "autoCompactWindow": 300000,
+  "permissions": {
+    "deny": [
+      "Read(./.env)", "Read(./.env.*)", "Read(./**/.env)", "Read(./**/.env.*)",
+      "Read(./**/*.pem)", "Read(./**/*.key)", "Read(./**/*.p12)", "Read(./**/*.pfx)",
+      "Read(./**/*.keystore)", "Read(./**/*.jks)", "Read(./**/*.tfstate)", "Read(./**/*.tfstate.backup)",
+      "Read(./**/*service-account*.json)", "Read(./**/*serviceAccount*.json)",
+      "Read(~/.ssh/**)", "Edit(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.azure/**)",
+      "Read(~/.config/gcloud/**)", "Read(~/.gnupg/**)", "Read(~/.kube/**)", "Read(~/.docker/config.json)",
+      "Read(~/.git-credentials)", "Read(~/.config/gh/**)", "Read(~/.npmrc)", "Read(~/.pypirc)",
+      "Read(~/.netrc)", "Read(~/.claude/.credentials.json)",
+      "Edit(~/.bashrc)", "Edit(~/.zshrc)", "Edit(~/.profile)"
+    ]
+  },
   "hooks": {
     "PostToolUse": [
       {

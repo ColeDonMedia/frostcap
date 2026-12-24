@@ -86,8 +86,12 @@ pub struct Layout {
     pub window: RectF,
     /// Height of the title bar (0 when `frame` is none).
     pub bar_h: f64,
-    /// Video (content) rect.
+    /// The full source frame. Normalized coordinates (cursor, clicks, zoom
+    /// focus, annotations) map through this; with a crop it extends past the
+    /// window and is clipped to [`Layout::view`].
     pub content: RectF,
+    /// The visible (cropped) picture inside the window.
+    pub view: RectF,
     /// Corner radius (output px, already clamped like `roundRect`).
     pub radius: f64,
     /// Style unit: output height / 1080.
@@ -157,8 +161,9 @@ pub fn layout(w: f64, h: f64, src_w: f64, src_h: f64, p: &RenderProject) -> Layo
     // Room left for the content once the device parts around it are reserved.
     let avail_w = w - pad * 2.0 - 2.0 * (bezel + base_overhang);
     let avail_h = h - pad * 2.0 - 2.0 * bezel - base_h;
+    let crop = p.view();
     let aspect = if src_h > 0.0 {
-        src_w / src_h
+        (src_w * crop.w) / (src_h * crop.h)
     } else {
         16.0 / 9.0
     };
@@ -175,6 +180,13 @@ pub fn layout(w: f64, h: f64, src_w: f64, src_h: f64, p: &RenderProject) -> Layo
         .min(ww / 2.0)
         .min(wh / 2.0)
         .max(0.0);
+    let view = RectF {
+        x: rx + bezel,
+        y: ry + bezel + bar_h,
+        w: cw,
+        h: ch,
+    };
+    let (fw, fh) = (view.w / crop.w, view.h / crop.h);
     Layout {
         window: RectF {
             x: rx,
@@ -184,11 +196,12 @@ pub fn layout(w: f64, h: f64, src_w: f64, src_h: f64, p: &RenderProject) -> Layo
         },
         bar_h,
         content: RectF {
-            x: rx + bezel,
-            y: ry + bezel + bar_h,
-            w: cw,
-            h: ch,
+            x: view.x - crop.x * fw,
+            y: view.y - crop.y * fh,
+            w: fw,
+            h: fh,
         },
+        view,
         radius,
         unit,
         bezel,
@@ -247,8 +260,14 @@ pub fn zoom_transform(w: f64, h: f64, lay: &Layout, p: &RenderProject, t: f64) -
     match zoom_at(&p.zooms, t) {
         Some((seg, e)) if e > 0.0 => {
             let s = 1.0 + (seg.scale - 1.0) * e;
-            let fx = lay.content.x + seg.cx * lay.content.w;
-            let fy = lay.content.y + seg.cy * lay.content.h;
+            // A focus point outside the crop is pulled to its edge.
+            let v = lay.view;
+            let fx = (lay.content.x + seg.cx * lay.content.w)
+                .max(v.x)
+                .min(v.x + v.w);
+            let fy = (lay.content.y + seg.cy * lay.content.h)
+                .max(v.y)
+                .min(v.y + v.h);
             let min_x = w / (2.0 * s);
             let min_y = h / (2.0 * s);
             let em = e.min(1.0);
@@ -355,6 +374,7 @@ pub fn ripple(age_ms: f64, unit: f64, cursor_size: f64) -> Option<(f64, f64)> {
 mod tests {
     use super::*;
     use crate::model::{RenderProject, Style};
+    use frostcap_project::CropRect;
 
     fn seg(start: f64, end: f64, easing: Easing) -> ZoomSegment {
         ZoomSegment {
@@ -441,6 +461,64 @@ mod tests {
         // 9:16 is width-limited.
         let v = layout(1080.0, 1920.0, 1600.0, 900.0, &p);
         assert!((v.content.w - (1080.0 - 2.0 * 0.08 * 1080.0)).abs() < 1e-9);
+    }
+
+    fn cropped_project() -> RenderProject {
+        let mut p = project();
+        p.crop = Some(CropRect {
+            x: 0.25,
+            y: 0.1,
+            w: 0.5,
+            h: 0.6,
+        });
+        p
+    }
+
+    fn assert_rect(r: RectF, want: [f64; 4]) {
+        let got = [r.x, r.y, r.w, r.h];
+        for (g, w) in got.iter().zip(want) {
+            assert!((g - w).abs() < 1e-6, "{got:?} vs {want:?}");
+        }
+    }
+
+    /// The same numbers as "cropped layout matches the exporter" in
+    /// ui/src/lib/render.test.ts.
+    #[test]
+    fn cropped_layout_wraps_the_visible_picture() {
+        let p = cropped_project();
+        let l = layout(1920.0, 1080.0, 1600.0, 900.0, &p);
+        // The window takes the crop's aspect (800x540) and lays out around it.
+        assert_rect(l.view, [403.851_851_851, 175.6, 1_112.296_296_296, 750.8]);
+        assert_rect(l.window, [403.851_851_851, 153.6, 1_112.296_296_296, 772.8]);
+        // The full source frame, extrapolated past the window: normalized
+        // coordinates keep pointing at the same source pixels.
+        assert_rect(
+            l.content,
+            [
+                -152.296_296_296,
+                50.466_666_666,
+                2_224.592_592_592,
+                1_251.333_333_333,
+            ],
+        );
+        let u = layout(1920.0, 1080.0, 1600.0, 900.0, &project());
+        assert_eq!(u.view, u.content);
+    }
+
+    #[test]
+    fn zoom_focus_outside_the_crop_is_pulled_to_its_edge() {
+        let at = |mut p: RenderProject, cx: f64, cy: f64| {
+            p.zooms[0].cx = cx;
+            p.zooms[0].cy = cy;
+            let l = layout(1920.0, 1080.0, 1600.0, 900.0, &p);
+            zoom_transform(1920.0, 1080.0, &l, &p, 1500.0)
+        };
+        let outside = at(cropped_project(), 0.95, 0.99);
+        let edge = at(cropped_project(), 0.75, 0.7);
+        assert!((outside.tx - edge.tx).abs() < 1e-9 && (outside.ty - edge.ty).abs() < 1e-9);
+        let outside = at(cropped_project(), 0.0, 0.0);
+        let edge = at(cropped_project(), 0.25, 0.1);
+        assert!((outside.tx - edge.tx).abs() < 1e-9 && (outside.ty - edge.ty).abs() < 1e-9);
     }
 
     #[test]

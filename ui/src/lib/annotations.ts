@@ -1,6 +1,7 @@
 /** Annotation model helpers: creation, fading, picking and dragging (pure; the canvas drawing lives in lib/render.ts). */
-import type { Annotation, AnnotationKind } from "../types";
+import type { Annotation, AnnotationKind, Crop } from "../types";
 import { LIMITS } from "../backend";
+import { FULL_CROP } from "./crop";
 import { clamp } from "./format";
 
 export const ANNOTATION_KINDS: AnnotationKind[] = ["arrow", "line", "text", "rect", "ellipse", "highlight", "spotlight", "blur", "pixelate"];
@@ -25,21 +26,29 @@ const DEFAULT_SIZE: Record<AnnotationKind, [number, number]> = {
 
 const bbox = (a: Pick<Annotation, "x" | "y" | "x2" | "y2">) => ({ x: Math.min(a.x, a.x2), y: Math.min(a.y, a.y2), w: Math.abs(a.x2 - a.x), h: Math.abs(a.y2 - a.y) });
 
-/** A new annotation from a drag between two content points (0..1). A plain click gets a default size. */
-export function newAnnotation(kind: AnnotationKind, id: string, start: number, end: number, p1: P, p2: P, over: Partial<Annotation> = {}): Annotation {
-  const [dw, dh] = DEFAULT_SIZE[kind];
+/**
+ * A new annotation from a drag between two content points (0..1). A plain click gets a default size, relative to the
+ * visible picture (`crop`) and kept inside it.
+ */
+export function newAnnotation(kind: AnnotationKind, id: string, start: number, end: number, p1: P, p2: P, over: Partial<Annotation> = {}, crop: Crop = FULL_CROP): Annotation {
+  const dw = DEFAULT_SIZE[kind][0] * crop.w;
+  const dh = DEFAULT_SIZE[kind][1] * crop.h;
   let { x, y } = p1;
   let { x: x2, y: y2 } = p2;
-  const clicked = Math.abs(x2 - x) < MIN_SIZE && Math.abs(y2 - y) < MIN_SIZE;
+  const clicked = Math.abs(x2 - x) < MIN_SIZE * crop.w && Math.abs(y2 - y) < MIN_SIZE * crop.h;
+  const fitX = (v: number) => clamp(v, crop.x, crop.x + crop.w - dw);
+  const fitY = (v: number) => clamp(v, crop.y, crop.y + crop.h - dh);
   let box: { x: number; y: number; w: number; h: number };
   if (isSegment(kind)) {
     if (clicked) {
-      x2 = Math.min(1, x + dw);
-      y2 = Math.min(1, y + dh);
+      x = fitX(x);
+      y = fitY(y);
+      x2 = x + dw;
+      y2 = y + dh;
     }
     box = bbox({ x, y, x2, y2 });
   } else if (clicked) {
-    box = { x: clamp(x, 0, 1 - dw), y: clamp(y, 0, 1 - dh), w: dw, h: dh };
+    box = { x: fitX(x), y: fitY(y), w: dw, h: dh };
     x = box.x;
     y = box.y;
     x2 = box.x + dw;
@@ -121,15 +130,19 @@ function distToSegment(px: number, py: number, ax: number, ay: number, bx: numbe
   return Math.hypot(px - (ax + k * dx), py - (ay + k * dy));
 }
 
-/** Handle under the point (within `tol`), else "body" when on the shape, else null. */
-export function hitTest(a: Annotation, x: number, y: number, tol: number): Handle | null {
-  for (const h of handlesOf(a)) if (Math.abs(h.x - x) <= tol && Math.abs(h.y - y) <= tol) return h.handle;
-  if (isSegment(a.kind)) return distToSegment(x, y, a.x, a.y, a.x2, a.y2) <= tol ? "body" : null;
+/** Handle under the point (within `tol`, `tolY` vertically), else "body" when on the shape, else null. */
+export function hitTest(a: Annotation, x: number, y: number, tol: number, tolY = tol): Handle | null {
+  for (const h of handlesOf(a)) if (Math.abs(h.x - x) <= tol && Math.abs(h.y - y) <= tolY) return h.handle;
+  const k = tol / tolY;
+  if (isSegment(a.kind)) return distToSegment(x, y * k, a.x, a.y * k, a.x2, a.y2 * k) <= tol ? "body" : null;
   return x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h ? "body" : null;
 }
 
-/** Moves the whole annotation or one handle by (dx, dy) in content units; always stays inside 0..1. */
-export function applyDrag(a: Annotation, handle: Handle, dx: number, dy: number): Annotation {
+/**
+ * Moves the whole annotation or one handle by (dx, dy) in content units; always stays inside 0..1.
+ * The smallest size a resize allows is relative to the visible picture (`crop`).
+ */
+export function applyDrag(a: Annotation, handle: Handle, dx: number, dy: number, crop: Crop = FULL_CROP): Annotation {
   if (isSegment(a.kind)) {
     if (handle === "start") return withBox({ ...a, x: clamp(a.x + dx, 0, 1), y: clamp(a.y + dy, 0, 1) });
     if (handle === "end") return withBox({ ...a, x2: clamp(a.x2 + dx, 0, 1), y2: clamp(a.y2 + dy, 0, 1) });
@@ -142,10 +155,12 @@ export function applyDrag(a: Annotation, handle: Handle, dx: number, dy: number)
   let top = a.y;
   let right = a.x + a.w;
   let bottom = a.y + a.h;
-  if (handle.includes("w")) left = clamp(left + dx, 0, right - MIN_SIZE);
-  if (handle.includes("e")) right = clamp(right + dx, left + MIN_SIZE, 1);
-  if (handle.includes("n")) top = clamp(top + dy, 0, bottom - MIN_SIZE);
-  if (handle.includes("s")) bottom = clamp(bottom + dy, top + MIN_SIZE, 1);
+  const minW = MIN_SIZE * crop.w;
+  const minH = MIN_SIZE * crop.h;
+  if (handle.includes("w")) left = clamp(left + dx, 0, right - minW);
+  if (handle.includes("e")) right = clamp(right + dx, left + minW, 1);
+  if (handle.includes("n")) top = clamp(top + dy, 0, bottom - minH);
+  if (handle.includes("s")) bottom = clamp(bottom + dy, top + minH, 1);
   return boxed(a, left, top, right - left, bottom - top);
 }
 

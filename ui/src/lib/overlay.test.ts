@@ -34,6 +34,27 @@ describe("drawAnnotations", () => {
     expect(drawAnnotations(ctx, list, 2500, content, 1, 1, src)).toBe(8);
   });
 
+  it("fills boxes as strongly as the exported video does", () => {
+    const alphaAtFill = (kind: "rect" | "ellipse" | "highlight") => {
+      const { ctx, state } = fakeCtx();
+      let at: unknown;
+      (ctx as unknown as { fill: () => void }).fill = () => void (at = state.globalAlpha);
+      const a = { ...newAnnotation(kind, "a", 0, 5000, { x: 0.1, y: 0.1 }, { x: 0.5, y: 0.4 }), fill: true, opacity: 1, fadeMs: 0 };
+      drawAnnotations(ctx, [a], 2500, content, 1, 1, src);
+      return at;
+    };
+    expect(alphaAtFill("rect")).toBe(1);
+    expect(alphaAtFill("ellipse")).toBe(1);
+    expect(alphaAtFill("highlight")).toBeCloseTo(0.4);
+  });
+
+  it("draws a filled box without an outline on top, as the export does", () => {
+    const { ctx, calls } = fakeCtx();
+    const a = { ...newAnnotation("rect", "a", 0, 5000, { x: 0.1, y: 0.1 }, { x: 0.5, y: 0.4 }), fill: true };
+    drawAnnotations(ctx, [a], 2500, content, 1, 1, src);
+    expect(calls.map((c) => c.name)).not.toContain("stroke");
+  });
+
   it("never draws more than 8 at once and skips inactive ones", () => {
     const { ctx } = fakeCtx();
     const list = Array.from({ length: 12 }, (_, i) => newAnnotation("rect", `a${i}`, i, 5000, { x: 0, y: 0 }, { x: 0.2, y: 0.2 }));
@@ -93,5 +114,29 @@ describe("webcamRect", () => {
     expect(r.y).toBeCloseTo(1080 - 54 - 216);
     const tl = webcamRect(1920, 1080, { ...st, margin: 0.05, size: 0.2, position: "top-left" });
     expect([tl.x, tl.y]).toEqual([54, 54]);
+  });
+});
+
+describe("drawAnnotations with a crop", () => {
+  // The frame shows twice the size of the visible picture: a 0.5 x 0.5 crop.
+  const frame: Content = { x: -300, y: -175, w: 1600, h: 900 };
+
+  it("grows blur and pixel blocks with the picture, as the export does", () => {
+    const run = (kind: "blur" | "pixelate", c: Content) => {
+      const { ctx, calls, state } = fakeCtx();
+      let filter = "";
+      (ctx as unknown as { drawImage: (...a: unknown[]) => void }).drawImage = (...args) => {
+        filter = String(state.filter);
+        calls.push({ name: "drawImage", args });
+      };
+      const a = { ...newAnnotation(kind, "a", 0, 5000, { x: 0.3, y: 0.3 }, { x: 0.6, y: 0.6 }), strength: 0.5, fadeMs: 0 };
+      drawAnnotations(ctx, [a], 100, c, 1, 1, src, content);
+      const image = calls.find((q) => q.name === "drawImage")!.args[0] as { width: number };
+      return { filter, width: image.width };
+    };
+    expect(run("blur", content).filter).toBe("blur(15px)");
+    expect(run("blur", frame).filter).toBe("blur(30px)");
+    expect(run("pixelate", content).width).toBe(40); // 800 px view / 20 px blocks
+    expect(run("pixelate", frame).width).toBe(20);
   });
 });

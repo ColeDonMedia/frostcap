@@ -734,7 +734,9 @@ fn load_images(p: &RenderProject) -> Result<Images> {
         None => None,
     };
     let webcam_bg = match &p.style.webcam_bg {
-        crate::model::WebcamBg::Image(path) if p.style.webcam_key.is_some() => {
+        crate::model::WebcamBg::Image(path)
+            if p.style.webcam_key.is_some() || p.style.webcam_person =>
+        {
             Some(crate::image::decode_image(path)?)
         }
         _ => None,
@@ -822,7 +824,7 @@ fn batch_inner(
         None
     };
     trace("audio mixed");
-    for (fps, idxs) in group_by_fps(jobs, p.canvas) {
+    for (fps, idxs) in group_by_fps(jobs, p.view_size()) {
         let group: Vec<(usize, &BatchJob)> = idxs.iter().map(|&i| (i, &jobs[i])).collect();
         let r = run_group(
             p, &group, fps, opts, cancel, progress, &images, &plan, &warnings, &trace,
@@ -924,7 +926,7 @@ fn run_group(
     // Encoders (the slow MFT creation) start while the GPU / decoders finish opening.
     let mut pending: Vec<(usize, &BatchJob, Resolved, TempOut, Encoder)> = Vec::new();
     for &(idx, j) in group {
-        let r = j.preset.resolve(p.canvas);
+        let r = p.resolve(&j.preset);
         let tmp = TempOut {
             path: temp_path(&j.out_path),
             keep: false,
@@ -963,8 +965,7 @@ fn run_group(
         check()?;
         let (w, h) = (r.width, r.height);
         let lay = math::layout(w as f64, h as f64, src.0 as f64, src.1 as f64, p);
-        let max_lod = (src.0 as f64 / lay.content.w.max(1.0)).log2().max(0.0);
-        let levels = max_lod.ceil() as u32 + 2;
+        let levels = screen_levels(p, &lay, src.0);
         let readback = if matches!(r.format, OutputFormat::Gif | OutputFormat::Apng) {
             Readback::Rgba
         } else {
@@ -1021,6 +1022,20 @@ fn run_group(
             _ => None,
         };
         t_dec += lap.elapsed().as_secs_f64();
+        // Once per camera frame, shared by every output. A frame that did not
+        // change keeps the mask already uploaded.
+        let mask: Option<Vec<u8>> = match (&cframe, cam_info) {
+            (Some(f), Some(ci)) if p.style.webcam_person => Some(crate::segment::mask_from_nv12(
+                &f.y,
+                &f.uv,
+                f.pitch,
+                ci.width as usize,
+                ci.height as usize,
+                ci.bt709,
+                ci.full_range,
+            )),
+            _ => None,
+        };
         for o in &mut outs {
             let lap = Instant::now();
             let (w, h) = (o.r.width, o.r.height);
@@ -1035,6 +1050,9 @@ fn run_group(
                 if let Some(f) = &cframe {
                     o.comp
                         .upload_webcam_nv12(&f.y, &f.uv, f.pitch, ci.bt709, ci.full_range);
+                }
+                if let Some(m) = &mask {
+                    o.comp.set_webcam_mask(m);
                 }
                 // Cover-fit the camera into the square bubble.
                 let (cw, ch) = (ci.width as f32, ci.height as f32);
@@ -1182,9 +1200,110 @@ fn run_group(
     Ok(stats)
 }
 
+/// Mip levels of the screen texture: enough to minify the picture into `lay`, plus
+/// what the strongest blur or pixelate annotation samples above that (too few levels
+/// would silently weaken it and leave what it hides readable).
+pub(crate) fn screen_levels(p: &RenderProject, lay: &math::Layout, src_w: u32) -> u32 {
+    use crate::model::AnnKind;
+    let max_lod = (f64::from(src_w) / lay.content.w.max(1.0)).log2().max(0.0);
+    let zoom = p.zooms.iter().fold(1.0, |m: f64, z| m.max(z.scale));
+    let view = p.view();
+    let crop = view.w.max(view.h); // the crop enlarges the picture by 1 / this
+    // Blur starts at the level of the whole (uncropped) picture.
+    let whole_lod = (f64::from(src_w) / (lay.content.w * crop).max(1.0))
+        .log2()
+        .max(0.0);
+    // Mirrors the blur and pixelate levels of detail in shaders.wgsl.
+    let extra = p.annotations.iter().fold(1.0, |m: f64, a| {
+        let k = a.strength.clamp(0.0, 1.0);
+        m.max(match a.kind {
+            AnnKind::Blur => whole_lod - max_lod + 1.0 + 5.0 * k,
+            AnnKind::Pixelate => ((3.0 + 37.0 * k) * lay.unit * zoom / crop).log2(),
+            _ => 0.0,
+        })
+    });
+    (max_lod + extra).ceil() as u32 + 1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_background_picture_is_loaded_for_the_person_finder_too() {
+        let mut p = RenderProject::empty_for_tests();
+        p.style.webcam_bg = crate::model::WebcamBg::Image("no-such-picture.png".into());
+        assert!(
+            load_images(&p).unwrap().webcam_bg.is_none(),
+            "no mask, no load"
+        );
+        p.style.webcam_person = true;
+        assert!(load_images(&p).is_err(), "the missing file is now opened");
+    }
+
+    #[test]
+    fn blur_and_pixelate_get_the_mip_levels_they_ask_for() {
+        use crate::model::{Ann, AnnKind};
+        let mut p = RenderProject::empty_for_tests();
+        p.style.padding = 0.0;
+        let lay = math::layout(1920.0, 1080.0, 1920.0, 1080.0, &p);
+        let plain = screen_levels(&p, &lay, 1920);
+        let ann = |kind| Ann {
+            id: "a".into(),
+            kind,
+            start: 0.0,
+            end: 1.0,
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+            x2: 1.0,
+            y2: 1.0,
+            color: [0.0; 3],
+            stroke: 0.0,
+            fill: false,
+            text: String::new(),
+            font: 40.0,
+            opacity: 1.0,
+            strength: 1.0,
+            dim: 0.0,
+            radius: 0.0,
+            fade: 0.0,
+        };
+        p.annotations = vec![ann(AnnKind::Rect)];
+        assert_eq!(
+            screen_levels(&p, &lay, 1920),
+            plain,
+            "other shapes need none"
+        );
+        // Highest level used: video lod + 1 + 5 for blur, + log2(40 px block) for pixelate.
+        let lod = (1920.0 / lay.content.w).log2().max(0.0);
+        p.annotations = vec![ann(AnnKind::Blur)];
+        assert!(f64::from(screen_levels(&p, &lay, 1920) - 1) >= lod + 6.0);
+        p.annotations = vec![ann(AnnKind::Pixelate)];
+        let block = (40.0 * lay.unit).log2();
+        assert!(f64::from(screen_levels(&p, &lay, 1920) - 1) >= lod + block);
+        // A half-size crop shows the picture twice as large, so the blocks double too.
+        p.crop = Some(frostcap_project::CropRect {
+            x: 0.25,
+            y: 0.25,
+            w: 0.5,
+            h: 0.5,
+        });
+        let lay = math::layout(1920.0, 1080.0, 1920.0, 1080.0, &p);
+        let lod = (1920.0 / lay.content.w).log2().max(0.0);
+        assert!(f64::from(screen_levels(&p, &lay, 1920) - 1) >= lod + block + 1.0);
+        // A cropped blur reaches the same source level as an uncropped one (4K source, 720p out).
+        let full = math::layout(1280.0, 720.0, 3840.0, 2160.0, &{
+            let mut q = RenderProject::empty_for_tests();
+            q.style.padding = 0.0;
+            q
+        });
+        let uncropped = (3840.0 / full.content.w).log2();
+        let lay = math::layout(1280.0, 720.0, 3840.0, 2160.0, &p);
+        p.annotations = vec![ann(AnnKind::Blur)];
+        assert!(f64::from(screen_levels(&p, &lay, 3840) - 1) >= uncropped + 6.0);
+    }
     use crate::model::Piece;
 
     fn scratch(name: &str) -> PathBuf {

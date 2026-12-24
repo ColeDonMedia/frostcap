@@ -237,6 +237,10 @@ w('- **Unicode-3.0.** Crates under the Unicode License v3 (ICU4X data and tables
 w('  `unicode-ident`) only require that the notice is kept; their notices are reproduced in section 6.');
 w('- **caniuse-lite (CC-BY-4.0)** is a transitive *dev* dependency (Vite/Babel -> browserslist). It is');
 w('  a build tool data file, is not bundled into `ui/dist` and is not distributed.');
+w('- **Bundled AI model.** `crates/frostcap-render/models/selfie_landscape.fcseg` is Google\'s MediaPipe Selfie');
+w('  Segmentation (landscape) model, Apache-2.0 (license text in section 6), converted to a Frostcap file format by');
+w('  `scripts/convert-selfie-model.py` with its weights stored at half precision. Source:');
+w('  <https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Landscape>.');
 w('- **Not bundled:** Microsoft Edge WebView2 Runtime, Media Foundation and the H.264/AAC encoders are');
 w('  operating-system components used at run time; see [docs/LEGAL.md](docs/LEGAL.md).');
 w('- Licenses are as declared by each package; they were not individually audited.');

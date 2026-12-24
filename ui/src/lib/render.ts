@@ -6,6 +6,7 @@
  * preview only and does not decode real video.
  */
 import type { Easing, Project, ZoomSegment } from "../types";
+import { FULL_CROP } from "./crop";
 import { drawAnnotations, drawWebcam } from "./overlay";
 import { cursorAt } from "../store/editor";
 
@@ -166,8 +167,8 @@ export function frameInsets(frame: Project["style"]["frame"], unit: number): { x
   return { x: 0, y: 0 };
 }
 
-/** Content (captured screen) rect in unzoomed canvas space — used for click-to-focus. */
-export function contentRect(W: number, H: number, p: Project) {
+/** The visible (cropped) picture inside the window; mirrors `Layout::view` in math.rs. */
+export function viewRect(W: number, H: number, p: Project) {
   const st = p.style;
   const unit = H / 1080;
   const pad = (st.padding / 100) * Math.min(W, H * 1.78);
@@ -175,7 +176,8 @@ export function contentRect(W: number, H: number, p: Project) {
   const ins = frameInsets(st.frame, unit);
   const availW = W - pad * 2 - ins.x * 2;
   const availH = H - pad * 2 - ins.y * 2;
-  const srcAspect = p.media.width / p.media.height;
+  const crop = p.crop ?? FULL_CROP;
+  const srcAspect = (p.media.width * crop.w) / (p.media.height * crop.h);
   let cw = availW;
   let ch = cw / srcAspect;
   if (ch + barH > availH) {
@@ -185,14 +187,29 @@ export function contentRect(W: number, H: number, p: Project) {
   return { x: (W - cw) / 2, y: (H - ch - barH) / 2 + barH, w: cw, h: ch };
 }
 
+/**
+ * Content (captured screen) rect in unzoomed canvas space, used for click-to-focus: the full source
+ * frame, through which normalized coordinates map. With a crop it extends past the window and is
+ * clipped to `viewRect`.
+ */
+export function contentRect(W: number, H: number, p: Project) {
+  const v = viewRect(W, H, p);
+  const crop = p.crop ?? FULL_CROP;
+  const w = v.w / crop.w;
+  const h = v.h / crop.h;
+  return { x: v.x - crop.x * w, y: v.y - crop.y * h, w, h };
+}
+
 /** Zoom at time t as "scale S about canvas centre, looking at (tx, ty)"; null when not zoomed. */
 export function zoomTransform(W: number, H: number, p: Project, t: number): { S: number; tx: number; ty: number } | null {
   const { seg, e } = zoomAt(p.zoomSegments, t);
   if (!seg || e <= 0) return null;
   const cr = contentRect(W, H, p);
   const S = 1 + (seg.scale - 1) * e;
-  const fx = cr.x + seg.cx * cr.w;
-  const fy = cr.y + seg.cy * cr.h;
+  // A focus point outside the crop is pulled to its edge.
+  const v = viewRect(W, H, p);
+  const fx = Math.min(v.x + v.w, Math.max(v.x, cr.x + seg.cx * cr.w));
+  const fy = Math.min(v.y + v.h, Math.max(v.y, cr.y + seg.cy * cr.h));
   const minX = W / (2 * S);
   const minY = H / (2 * S);
   const tx = Math.min(W - minX, Math.max(minX, W / 2 + (fx - W / 2) * Math.min(1, e)));
@@ -200,14 +217,17 @@ export function zoomTransform(W: number, H: number, p: Project, t: number): { S:
   return { S, tx, ty };
 }
 
-/** Inverse of the preview layout + zoom: canvas pixel -> normalized content point (clamped 0..1). */
-export function canvasToContent(px: number, py: number, W: number, H: number, p: Project, t: number): { x: number; y: number } {
+/** Inverse of the preview layout + zoom: canvas pixel -> normalized content point (`inCrop`: clamped to the crop). */
+export function canvasToContent(px: number, py: number, W: number, H: number, p: Project, t: number, inCrop = true): { x: number; y: number } {
   const cr = contentRect(W, H, p);
   const xf = zoomTransform(W, H, p, t);
   const wx = xf ? (px - W / 2) / xf.S + xf.tx : px;
   const wy = xf ? (py - H / 2) / xf.S + xf.ty : py;
-  const c01 = (v: number) => Math.min(1, Math.max(0, v));
-  return { x: c01((wx - cr.x) / cr.w), y: c01((wy - cr.y) / cr.h) };
+  const at = { x: (wx - cr.x) / cr.w, y: (wy - cr.y) / cr.h };
+  if (!inCrop) return at;
+  const c = p.crop ?? FULL_CROP;
+  const clamp = (v: number, lo: number, len: number) => Math.min(lo + len, Math.max(lo, v));
+  return { x: clamp(at.x, c.x, c.w), y: clamp(at.y, c.y, c.h) };
 }
 
 /** Forward map: normalized content point -> canvas pixel (through the layout and the current zoom). */
@@ -246,6 +266,8 @@ export interface RenderOpts {
   webcamFrame?: CanvasImageSource | null;
   /** Loaded project images: the framed-screen background and the webcam background replacement. */
   images?: { background?: CanvasImageSource | null; webcamBackground?: CanvasImageSource | null };
+  /** The person finder's latest mask of the webcam frame. */
+  webcamPerson?: CanvasImageSource | null;
 }
 
 export function renderFrame(ctx: CanvasRenderingContext2D, W: number, H: number, p: Project, t: number, opts: RenderOpts = {}) {
@@ -274,21 +296,18 @@ export function renderFrame(ctx: CanvasRenderingContext2D, W: number, H: number,
     ctx.restore();
   }
 
-  // 2. Content rect (fit source aspect inside padded area)
-  const pad = (st.padding / 100) * Math.min(W, H * 1.78);
+  // 2. Window around the visible (cropped) picture
   const barH = titleBarHeight(st.frame, unit);
-  const ins = frameInsets(st.frame, unit);
-  const availW = W - pad * 2 - ins.x * 2;
-  const availH = H - pad * 2 - ins.y * 2;
-  const srcAspect = p.media.width / p.media.height;
-  let cw = availW;
-  let ch = cw / srcAspect;
-  if (ch + barH > availH) {
-    ch = availH - barH;
-    cw = ch * srcAspect;
-  }
-  const rx = (W - cw) / 2;
-  const ry = (H - ch - barH) / 2;
+  const { x: rx, y: viewY, w: cw, h: ch } = viewRect(W, H, p);
+  const ry = viewY - barH;
+  const full = contentRect(W, H, p); // the whole source frame; extends past the window when cropped
+  /** Keeps screen-space layers inside the picture; a no-op without a crop. */
+  const clipToView = () => {
+    if (!p.crop) return;
+    ctx.beginPath();
+    ctx.rect(rx, viewY, cw, ch);
+    ctx.clip();
+  };
   const radius = st.radius * unit;
 
   // 3. Zoom transform
@@ -367,7 +386,8 @@ export function renderFrame(ctx: CanvasRenderingContext2D, W: number, H: number,
       ctx.fill();
     }
   }
-  ctx.drawImage(opts.frame ?? fauxScreen(), rx, ry + barH, cw, ch);
+  clipToView();
+  ctx.drawImage(opts.frame ?? fauxScreen(), full.x, full.y, full.w, full.h);
   ctx.restore();
 
   if (opts.showFocus && seg) {
@@ -375,8 +395,8 @@ export function renderFrame(ctx: CanvasRenderingContext2D, W: number, H: number,
     ctx.strokeStyle = "rgba(78,210,251,0.9)";
     ctx.setLineDash([6, 4]);
     ctx.lineWidth = 2;
-    const fx = rx + seg.cx * cw;
-    const fy = ry + barH + seg.cy * ch;
+    const fx = Math.min(rx + cw, Math.max(rx, full.x + seg.cx * full.w));
+    const fy = Math.min(viewY + ch, Math.max(viewY, full.y + seg.cy * full.h));
     ctx.beginPath();
     ctx.arc(fx, fy, 18 * unit, 0, Math.PI * 2);
     ctx.stroke();
@@ -384,10 +404,12 @@ export function renderFrame(ctx: CanvasRenderingContext2D, W: number, H: number,
   }
 
   // 4b. Annotations: in screen-content space (they follow the zoom), under the cursor, webcam and captions
-  if (p.annotations?.length) drawAnnotations(ctx, p.annotations, t, { x: rx, y: ry + barH, w: cw, h: ch }, unit, xf?.S ?? 1, opts.frame ?? fauxScreen());
+  ctx.save();
+  clipToView();
+  if (p.annotations?.length) drawAnnotations(ctx, p.annotations, t, full, unit, xf?.S ?? 1, opts.frame ?? fauxScreen(), { x: rx, y: viewY, w: cw, h: ch });
 
   // 5. Clicks + cursor (in content space, so they zoom with the screen)
-  const toCanvas = (x: number, y: number) => [rx + x * cw, ry + barH + y * ch] as const;
+  const toCanvas = (x: number, y: number) => [full.x + x * full.w, full.y + y * full.h] as const;
   if (st.cursor.clickRipple) {
     for (const c of p.clicks) {
       if (c.state !== "down") continue;
@@ -432,9 +454,10 @@ export function renderFrame(ctx: CanvasRenderingContext2D, W: number, H: number,
     drawCursor(ctx, x, y, size, 1);
   }
   ctx.restore();
+  ctx.restore();
 
   // 6. Webcam (unzoomed overlay)
-  if (webcamVisible(p)) drawWebcam(ctx, W, H, st.webcam, opts.webcamFrame, { background: opts.images?.webcamBackground });
+  if (webcamVisible(p)) drawWebcam(ctx, W, H, st.webcam, opts.webcamFrame, { background: opts.images?.webcamBackground, person: opts.webcamPerson });
 
   // 6b. Keystroke overlay
   drawKeys(ctx, W, H, p, t);

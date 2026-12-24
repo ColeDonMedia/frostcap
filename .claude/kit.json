@@ -1,0 +1,4 @@
+{
+  "control": "hands-off",
+  "verify": ["npm --prefix ui run typecheck", "npm --prefix ui test"]
+}

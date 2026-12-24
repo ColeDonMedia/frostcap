@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { __setInvoke, backend, fromWireProject, toBackendError } from "./backend";
 import type { WireProject } from "./contract";
-import type { CaptureSource } from "./types";
+import type { CaptureSource, ShapeSpec } from "./types";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fx = (name: string) => JSON.parse(readFileSync(join(here, "../../fixtures", `${name}.json`), "utf8"));
@@ -123,6 +123,19 @@ describe("command args and responses match the Rust golden fixtures", () => {
     expect(stripUi(sent.project, f.args.project as WireProject)).toEqual(f.args.project);
     expect(sent.preset).toBe("balanced");
     expect(segs[0]).toMatchObject({ start: 0, end: 1800, cx: 0.278, cy: 0.278, scale: 1.8, transitionMs: 650, auto: true });
+  });
+
+  it("add_shape sends the wire project and the shape, and maps the new annotations", async () => {
+    const f = serve("add_shape");
+    const project = fromWireProject(f.args.project as WireProject, "x");
+    const added = await backend.addShape(project, f.args.shape as ShapeSpec);
+    const sent = calls[0].args as { project: WireProject; shape: ShapeSpec };
+    expect(calls[0].cmd).toBe("add_shape");
+    expect(stripUi(sent.project, f.args.project as WireProject)).toEqual(f.args.project);
+    expect(sent.shape).toEqual(f.args.shape);
+    const wire = f.response as { id: string; startMs: number; endMs: number }[];
+    expect(added).toHaveLength(wire.length);
+    expect(added[0]).toMatchObject({ id: wire[0].id, start: wire[0].startMs, end: wire[0].endMs });
   });
 
   it("export_project + cancel_export", async () => {

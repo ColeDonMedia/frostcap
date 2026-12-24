@@ -13,10 +13,10 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-389AF5"></a>
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0752F1">
-  <a href="../../releases/latest"><img alt="Version: 0.3.2" src="https://img.shields.io/badge/version-0.3.2-4ED2FB"></a>
+  <a href="../../releases/latest"><img alt="Version: 0.4.0" src="https://img.shields.io/badge/version-0.4.0-4ED2FB"></a>
 </p>
 
-> **Version 0.3.2.** [Download it](../../releases/latest) or build from source.
+> **Version 0.4.0.** [Download it](../../releases/latest) or build from source.
 > Everything below is implemented and covered by automated tests. Capture has been tried most on Windows 11 with one or two monitors; reports from other setups (Windows 10, three or more monitors, unusual GPUs) are welcome.
 
 ## Features
@@ -33,12 +33,14 @@
 
 **Edit**
 - Automatic zoom that follows your clicks and typing (gentle, balanced or snappy), with every zoom editable on the timeline.
+- Crop the recording afterwards: 16:9, 1:1, 4:3 or 9:16 presets, or trim each edge by percentage. Non-destructive, so Reset brings the whole picture back.
 - Timeline with trims, splits, undo/redo and keyboard shortcuts; real video and audio preview with a waveform.
 - Speed regions (0.25x to 4x) and "Suggest cuts", which proposes silent, idle stretches for you to accept or reject one by one.
-- Annotations: arrows, straight lines (draw them on the preview with the Line tool, edit them in the inspector), text, rectangles, ellipses, highlights, spotlight, blur and pixelate, each with its own time range on the timeline.
+- Annotations: arrows, straight lines (draw them on the preview with the Line tool, edit them in the inspector), text, rectangles, ellipses, highlights, spotlight, blur and pixelate, each with its own time range on the timeline. Ready-made animated shapes (callouts, numbered badges, underlines, pulses) add in one click or one drag.
 - Smooth, resizable cursor with motion blur and click ripples, or hide it.
 - Backgrounds (gradients or your own image, with optional blur), padding, rounded corners, shadow and frames (none, minimal, Windows, macOS, laptop, phone).
 - Webcam bubble (circle, rounded or square, any corner, size and margin) with border, mirror, brightness/contrast/saturation, and green-screen removal with a colour, gradient, image or blurred background behind you.
+- No green screen needed: turn on "Find me without a green screen" (off by default) to cut yourself out, or put a colour, gradient, picture or blur behind you. A small AI model ([Google's MediaPipe Selfie Segmentation](https://developers.google.com/ml-kit/vision/selfie-segmentation), Apache-2.0) runs on your PC. It makes export slower, and edges can shimmer on close-ups or an arm pointed at the camera.
 - Captions: import SRT/VTT, choose size, position and background.
 - Audio: per-track gain and mute, noise gate, high-pass filter and loudness normalisation for the mic.
 
@@ -96,7 +98,7 @@ For Claude Code: `claude mcp add frostcap -- "C:\path\to\frostcap.exe" --mcp`.
 
 Building from source also produces a standalone `frostcap-mcp.exe` (`cargo build -p frostcap-mcp --release`) that behaves the same.
 
-Tools: `list_sources`, `start_recording`, `stop_recording`, `recording_status`, `get_project`, `auto_zoom`, `add_zoom`, `add_caption`, `add_annotation`, `cut`, `export` (MP4, GIF or APNG).
+Tools: `list_sources`, `start_recording`, `stop_recording`, `recording_status`, `get_project`, `auto_zoom`, `add_zoom`, `add_caption`, `add_annotation`, `cut`, `set_crop`, `export` (MP4, GIF or APNG).
 
 **Animated shapes, lines and text** (`add_annotation`): arrow, line, text, rect, ellipse, highlight, spotlight, blur, pixelate, underline, callout (dark panel with outline and text), badge (numbered disc, for step-by-step guides) and pulse (rings spreading from a point, to draw the eye to a click). Animate the entrance with `motion`: `grow`, `draw` (lines, arrows, boxes), `slide`, `pop`, `fade`, or `blink`, over `motionMs`. Style with `color`, `strokeWidth`, `fill`, `fontSize`, `opacity`, `cornerRadius`, `strength`, `dim` and `fadeMs`. Positions are fractions (0 to 1) of the screen. Up to 8 shapes can show at once (a callout or badge counts as 3), so scenes stay readable.
 
@@ -109,7 +111,7 @@ Tools: `list_sources`, `start_recording`, `stop_recording`, `recording_status`, 
 
 ## Privacy
 
-Frostcap works entirely on your computer.
+Frostcap works entirely on your computer. The optional person finder for the webcam runs on your PC too; no picture leaves it.
 
 - It makes **no network requests**: no update checks, no analytics, no crash reporting, no
   accounts. The app's Content Security Policy only allows local resources.

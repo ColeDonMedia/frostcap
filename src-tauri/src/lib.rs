@@ -33,6 +33,7 @@ pub fn run() {
             backend::recover_project,
             backend::scrub_project,
             backend::generate_auto_zoom,
+            backend::add_shape,
             backend::export_project,
             backend::cancel_export,
             backend::pick_project,
@@ -53,6 +54,7 @@ pub fn run() {
             backend::capture_settings,
             backend::set_capture_border,
             backend::set_exclude_own_windows,
+            backend::person_mask,
         ])
         .setup(|app| {
             frostcap_core::recorder::ensure_dpi_awareness();

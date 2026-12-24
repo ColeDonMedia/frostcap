@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ZoomIn, MousePointer2, AppWindow, Camera, AudioLines, Captions, Upload, Wand2, Trash2, Circle, Square, RectangleHorizontal, MoveUpRight, Slash, Type, Highlighter, Focus, Droplets, Grid3x3, Gauge, Pipette, Copy, Shapes } from "lucide-react";
 import { useEditor } from "../../store/editor";
 import { useApp } from "../../store/app";
@@ -7,10 +7,12 @@ import { slideStyle } from "../../lib/indicator";
 import { EASINGS, GRADIENTS, ZOOM_PRESETS, gradientCss } from "../../lib/presets";
 import { backend, formatBackground, isTauri, joinPath } from "../../backend";
 import { isSegment, visibleAnnotations } from "../../lib/annotations";
+import { SHAPES, TEXT_SHAPES, motionsFor } from "../../lib/shapes";
+import { CROP_PRESETS, aspectCrop, cropInsets, presetOf, setCropInset, type CropEdge, type CropPreset } from "../../lib/crop";
 import { ANNOTATION_KINDS } from "../../lib/annotations";
 import { parseSubtitles } from "../../lib/captions";
 import { fmtTime } from "../../lib/format";
-import type { Annotation, AnnotationKind, Corner, Easing, WebcamBackgroundKind, WebcamShape, WindowFrame, ZoomPreset } from "../../types";
+import type { Annotation, AnnotationKind, Corner, Easing, WebcamBackgroundKind, WebcamShape, WindowFrame, ZoomPreset, ShapeKind, MotionKind, ShapeDraft, Crop } from "../../types";
 import { t, type MessageKey } from "../../i18n";
 
 type TabId = "zoom" | "annotate" | "cursor" | "frame" | "webcam" | "audio" | "captions";
@@ -104,7 +106,7 @@ const easingOptions = () => EASINGS.map((e) => ({ value: e, label: t(`easing.${e
 
 const TOOL_ICON: Record<AnnotationKind, typeof Type> = { arrow: MoveUpRight, line: Slash, text: Type, rect: Square, ellipse: Circle, highlight: Highlighter, spotlight: Focus, blur: Droplets, pixelate: Grid3x3 };
 
-function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function ColorField({ label, value, onChange, disabled }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean }) {
   const id = useId();
   return (
     <div className="field">
@@ -112,12 +114,101 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
         {label}
       </label>
       <div className="colorfield">
-        <input id={id} type="color" value={/^#[0-9a-fA-F]{6}$/.test(value) ? value : "#000000"} onChange={(e) => onChange(e.target.value.toLowerCase())} />
+        <input id={id} type="color" disabled={disabled} value={/^#[0-9a-fA-F]{6}$/.test(value) ? value : "#000000"} onChange={(e) => onChange(e.target.value.toLowerCase())} />
         <span className="field__hint" style={{ fontFamily: "var(--mono)" }}>
           {value}
         </span>
       </div>
     </div>
+  );
+}
+
+function ShapeGroup() {
+  const draft = useEditor((s) => s.shapeDraft);
+  const ed = useEditor.getState;
+  const id = useId();
+  const [shape, setShape] = useState<ShapeKind>("callout");
+  const [motion, setMotion] = useState<MotionKind | "">("");
+  const [typed, setTyped] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Draw mode ends with the panel, and on Escape even while one of its fields has focus.
+  useEffect(() => () => useEditor.getState().setShapeDraft(null), []);
+  useEffect(() => {
+    if (!draft) return;
+    const onKey = (e: globalThis.KeyboardEvent) => e.key === "Escape" && useEditor.getState().setShapeDraft(null);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [draft]);
+  const add = async () => {
+    setBusy(true);
+    await ed().addShape(current);
+    setBusy(false);
+  };
+  const motions = motionsFor(shape);
+  const text = typed ?? (shape === "badge" ? "1" : t("ann.shapeTextDefault"));
+  const current: ShapeDraft = { shape, motion: motion && motions.includes(motion) ? motion : "", text };
+  // While draw mode is armed, a change to any field applies to it.
+  const change = (patch: Partial<ShapeDraft>) => draft && ed().setShapeDraft({ ...current, ...patch });
+  const name = (k: ShapeKind) => t((ANNOTATION_KINDS as readonly string[]).includes(k) ? (`ann.kind.${k}` as MessageKey) : (`ann.shape.${k}` as MessageKey));
+  return (
+    <Group title={t("ann.shapes")}>
+      <div data-testid="shape-kind">
+        <Select
+          label={t("ann.shape")}
+          value={shape}
+          options={SHAPES.map((k) => ({ value: k, label: name(k) }))}
+          onChange={(v) => {
+            setShape(v);
+            // A badge holds a number, so typed words do not carry to or from it.
+            const keep = v !== "badge" && shape !== "badge" ? typed : null;
+            setTyped(keep);
+            change({ shape: v, motion: motion && motionsFor(v).includes(motion) ? motion : "", text: keep ?? (v === "badge" ? "1" : t("ann.shapeTextDefault")) });
+          }}
+        />
+      </div>
+      {motions.length > 0 && (
+        <div data-testid="shape-motion">
+          <Select
+            label={t("ann.motion")}
+            value={current.motion}
+            options={[{ value: "", label: t("ann.motion.none") }, ...motions.map((m) => ({ value: m, label: t(`ann.motion.${m}` as MessageKey) }))]}
+            onChange={(v) => {
+              setMotion(v);
+              change({ motion: v });
+            }}
+          />
+        </div>
+      )}
+      {TEXT_SHAPES.includes(shape) && (
+        <div className="field">
+          <label className="field__label" htmlFor={id}>
+            {t("ann.text")}
+          </label>
+          <input
+            id={id}
+            className="input"
+            data-testid="shape-text"
+            maxLength={500}
+            value={text}
+            onChange={(e) => {
+              setTyped(e.target.value);
+              change({ text: e.target.value });
+            }}
+          />
+        </div>
+      )}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button type="button" className="btn btn--sm" data-testid="shape-add" disabled={busy} onClick={() => void add()}>
+          {t("ann.shapeAdd")}
+        </button>
+        <button type="button" className="btn btn--sm" data-testid="shape-draw" aria-pressed={!!draft} onClick={() => ed().setShapeDraft(draft ? null : current)}>
+          {t("ann.shapeDraw")}
+        </button>
+      </div>
+      <p className="field__hint" role="status" style={{ margin: 0 }}>
+        {t(draft ? "ann.shapeDrawHint" : "ann.shapeHint")}
+      </p>
+    </Group>
   );
 }
 
@@ -151,6 +242,7 @@ function AnnotatePanel() {
           </p>
         )}
       </Group>
+      <ShapeGroup />
       <Group
         title={a ? t("ann.selected") : t("timeline.annotations")}
         action={
@@ -284,14 +376,21 @@ async function chooseProjectImage(onError: string): Promise<string | null> {
 function WebcamEffects() {
   const w = useEditor((s) => s.project!.style.webcam);
   const eyedropper = useEditor((s) => s.eyedropper);
+  const personFailed = useEditor((s) => s.personFailed);
   const ed = useEditor.getState;
   // Leaving the Webcam tab ends the sampling mode.
   useEffect(() => () => useEditor.getState().setEyedropper(false), []);
   const set = (patch: Partial<typeof w>) => ed().setStyle("webcam", patch);
   const setKey = (patch: Partial<typeof w.chromaKey>) => set({ chromaKey: { ...w.chromaKey, ...patch } });
   const setBg = (patch: Partial<typeof w.background>) => set({ background: { ...w.background, ...patch } });
-  const keyOn = w.chromaKey.enabled;
+  // Finding the person replaces the green screen: only one of the two cuts you out.
+  const person = w.findPerson;
+  const keyOn = w.chromaKey.enabled && !person;
+  const bgOn = person || keyOn;
   const bg = w.background;
+  const noteId = useId();
+  const failed = person && personFailed;
+  const frameless = person && (bg.kind === "none" || (bg.kind === "image" && !bg.image));
   const [busy, setBusy] = useState(false);
   return (
     <>
@@ -305,40 +404,45 @@ function WebcamEffects() {
         <Slider label={t("webcam.saturation")} value={w.saturation} min={0} max={2} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => set({ saturation: v })} />
         <Slider label={t("webcam.shadow")} value={w.shadow} min={0} max={1} step={0.01} format={pct} onChange={(v) => set({ shadow: v })} />
       </Group>
-      <Group title={t("webcam.keyGroup")}>
-        <ToggleRow label={t("webcam.keyEnable")} checked={keyOn} onChange={(v) => setKey({ enabled: v })} />
-        <ColorField label={t("webcam.keyColor")} value={w.chromaKey.color} onChange={(v) => setKey({ color: v })} />
-        <button type="button" className="btn btn--sm" data-testid="eyedropper" aria-pressed={eyedropper} onClick={() => ed().setEyedropper(!eyedropper)}>
-          <Pipette size={13} aria-hidden="true" /> {t("webcam.eyedropper")}
-        </button>
-        {eyedropper && (
-          <p className="field__hint" role="status" style={{ margin: 0 }}>
-            {t("webcam.eyedropperActive")}
+      <Group title={t("webcam.bgGroup")}>
+        <ToggleRow
+          label={t("webcam.findPerson")} describedBy={failed ? `${noteId}-failed` : undefined}
+          hint={t("webcam.findPersonHint")}
+          checked={person}
+          onChange={(v) => {
+            if (v) ed().setEyedropper(false);
+            set({ findPerson: v });
+          }}
+        />
+        {failed && (
+          <p id={`${noteId}-failed`} className="field__hint" style={{ margin: 0 }} data-testid="person-failed">
+            {t("webcam.personFailed")}
           </p>
         )}
-        <Slider label={t("webcam.similarity")} value={w.chromaKey.similarity} min={0} max={1} step={0.01} format={pct} disabled={!keyOn} onChange={(v) => setKey({ similarity: v })} />
-        <Slider label={t("webcam.smoothness")} value={w.chromaKey.smoothness} min={0} max={1} step={0.01} format={pct} disabled={!keyOn} onChange={(v) => setKey({ smoothness: v })} />
-        <Slider label={t("webcam.spill")} value={w.chromaKey.spill} min={0} max={1} step={0.01} format={pct} disabled={!keyOn} onChange={(v) => setKey({ spill: v })} />
-      </Group>
-      <Group title={t("webcam.bgGroup")}>
-        {!keyOn && (
-          <p className="field__hint" style={{ margin: 0 }} data-testid="bg-needs-key">
+        {!bgOn && (
+          <p id={`${noteId}-needs-key`} className="field__hint" style={{ margin: 0 }} data-testid="bg-needs-key">
             {t("webcam.bgNeedsKey")}
           </p>
         )}
         <Select<WebcamBackgroundKind>
           label={t("webcam.bgKind")}
+          describedBy={!bgOn ? `${noteId}-needs-key` : frameless ? `${noteId}-frameless` : undefined}
           value={bg.kind}
-          disabled={!keyOn}
+          disabled={!bgOn}
           onChange={(v) => setBg({ kind: v })}
-          options={(["none", "color", "gradient", "image", "blur"] as const).map((k) => ({ value: k, label: t(`webcam.bg.${k}` as MessageKey) }))}
+          options={(["none", "color", "gradient", "image", "blur"] as const).map((k) => ({ value: k, label: t(k === "none" && person ? "webcam.bg.cutout" : (`webcam.bg.${k}` as MessageKey)) }))}
         />
-        {bg.kind === "color" && <ColorField label={t("webcam.bgColor")} value={bg.color} onChange={(v) => setBg({ color: v })} />}
+        {frameless && (
+          <p id={`${noteId}-frameless`} className="field__hint" style={{ margin: 0 }} data-testid="cutout-no-frame">
+            {t("webcam.cutoutNoFrame")}
+          </p>
+        )}
+        {bg.kind === "color" && <ColorField label={t("webcam.bgColor")} disabled={!bgOn} value={bg.color} onChange={(v) => setBg({ color: v })} />}
         {bg.kind === "gradient" && (
           <Select<string>
             label={t("webcam.bgGradient")}
             value={GRADIENTS.find((g) => formatBackground(g) === bg.gradient)?.id ?? "custom"}
-            disabled={!keyOn}
+            disabled={!bgOn}
             onChange={(id) => {
               const g = GRADIENTS.find((x) => x.id === id);
               if (g) setBg({ gradient: formatBackground(g) });
@@ -356,7 +460,7 @@ function WebcamEffects() {
               <button
                 type="button"
                 className="btn btn--sm"
-                disabled={!keyOn || busy}
+                disabled={!bgOn || busy}
                 aria-busy={busy}
                 onClick={async () => {
                   setBusy(true);
@@ -371,7 +475,10 @@ function WebcamEffects() {
                 <button
                   type="button"
                   className="btn btn--sm"
-                  onClick={() => {
+                  disabled={!bgOn}
+                  onClick={(e) => {
+                    // This button is about to go; keep the keyboard on its neighbour.
+                    (e.currentTarget.previousElementSibling as HTMLElement).focus();
                     const { image: _drop, ...rest } = bg;
                     void _drop;
                     set({ background: rest });
@@ -383,7 +490,27 @@ function WebcamEffects() {
             </div>
           </div>
         )}
-        {(bg.kind === "blur") && <Slider label={t("webcam.bgBlur")} value={bg.blur} min={0} max={1} step={0.01} format={pct} disabled={!keyOn} onChange={(v) => setBg({ blur: v })} />}
+        {(bg.kind === "blur") && <Slider label={t("webcam.bgBlur")} value={bg.blur} min={0} max={1} step={0.01} format={pct} disabled={!bgOn} onChange={(v) => setBg({ blur: v })} />}
+      </Group>
+      <Group title={t("webcam.keyGroup")}>
+        {person && (
+          <p id={`${noteId}-key-off`} className="field__hint" style={{ margin: 0 }} data-testid="key-off-by-person">
+            {t("webcam.keyOffByPerson")}
+          </p>
+        )}
+        <ToggleRow label={t("webcam.keyEnable")} describedBy={person ? `${noteId}-key-off` : undefined} checked={keyOn} disabled={person} onChange={(v) => setKey({ enabled: v })} />
+        <ColorField label={t("webcam.keyColor")} disabled={person} value={w.chromaKey.color} onChange={(v) => setKey({ color: v })} />
+        <button type="button" className="btn btn--sm" data-testid="eyedropper" disabled={person} aria-pressed={eyedropper} onClick={() => ed().setEyedropper(!eyedropper)}>
+          <Pipette size={13} aria-hidden="true" /> {t("webcam.eyedropper")}
+        </button>
+        {eyedropper && (
+          <p className="field__hint" role="status" style={{ margin: 0 }}>
+            {t("webcam.eyedropperActive")}
+          </p>
+        )}
+        <Slider label={t("webcam.similarity")} value={w.chromaKey.similarity} min={0} max={1} step={0.01} format={pct} disabled={!keyOn} onChange={(v) => setKey({ similarity: v })} />
+        <Slider label={t("webcam.smoothness")} value={w.chromaKey.smoothness} min={0} max={1} step={0.01} format={pct} disabled={!keyOn} onChange={(v) => setKey({ smoothness: v })} />
+        <Slider label={t("webcam.spill")} value={w.chromaKey.spill} min={0} max={1} step={0.01} format={pct} disabled={!keyOn} onChange={(v) => setKey({ spill: v })} />
       </Group>
     </>
   );
@@ -603,6 +730,59 @@ function CursorPanel() {
 
 // --------------------------------------------------------------- Frame
 
+const EDGES: CropEdge[] = ["left", "top", "right", "bottom"];
+
+/** Non-destructive crop of the screen recording: aspect presets and one slider per edge. */
+function CropGroup() {
+  const crop = useEditor((s) => s.project!.crop);
+  const width = useEditor((s) => s.project!.media.width);
+  const height = useEditor((s) => s.project!.media.height);
+  const ed = useEditor.getState;
+  const set = (next: (c: Crop | undefined) => Crop | undefined, coalesce?: string) =>
+    ed().apply(
+      (p) => {
+        const c = next(p.crop);
+        return JSON.stringify(c) === JSON.stringify(p.crop) ? p : { ...p, crop: c };
+      },
+      { coalesce },
+    );
+  const preset = presetOf(crop, width, height);
+  const options: { value: CropPreset | "custom"; label: string }[] = CROP_PRESETS.map((v) => ({ value: v, label: v === "original" ? t("crop.original") : v }));
+  if (preset === "custom") options.push({ value: "custom", label: t("crop.custom") });
+  const insets = cropInsets(crop);
+  // One pointer drag on a slider is one undo step. It ends on the window, wherever the button is let go.
+  const endDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => endDrag.current?.(), []);
+  const startDrag = (e: ReactPointerEvent) => {
+    if (!(e.target instanceof HTMLInputElement) || e.target.type !== "range") return;
+    endDrag.current?.();
+    ed().beginGesture();
+    const end = () => {
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      endDrag.current = null;
+      ed().endGesture();
+    };
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    endDrag.current = end;
+  };
+  return (
+    <Group title={t("crop.title")}>
+      <Select<CropPreset | "custom"> label={t("crop.aspect")} value={preset} options={options} onChange={(v) => v !== "custom" && set(() => aspectCrop(v, width, height))} />
+      {/* Key presses merge through `coalesce`. */}
+      <div style={{ display: "contents" }} onPointerDown={startDrag}>
+        {EDGES.map((e) => (
+          <Slider key={e} label={t(`crop.${e}`)} value={insets[e]} min={0} max={90} step={1} format={(v) => `${v}%`} onChange={(v) => set((c) => setCropInset(c, e, v), `crop.${e}`)} />
+        ))}
+      </div>
+      <button type="button" className="btn btn--sm" disabled={!crop} onClick={() => set(() => undefined)}>
+        {t("crop.reset")}
+      </button>
+    </Group>
+  );
+}
+
 const FRAMES: WindowFrame[] = ["none", "minimal", "windows", "macos", "laptop", "phone"];
 
 function FramePanel() {
@@ -642,6 +822,7 @@ function FramePanel() {
         <Slider label={t("frame.radius")} value={st.radius} min={0} max={48} step={1} format={(v) => `${v} px`} onChange={(v) => setTop({ radius: v }, "radius")} />
         <Slider label={t("frame.shadow")} value={st.shadow} min={0} max={100} step={1} format={(v) => `${v}`} onChange={(v) => setTop({ shadow: v }, "shadow")} />
       </Group>
+      <CropGroup />
       <Group title={t("frame.windowFrame")}>
         <Select<WindowFrame> label={t("frame.style")} value={st.frame} options={FRAMES.map((f) => ({ value: f, label: t(`frame.${f}`) }))} onChange={(v) => setTop({ frame: v }, "frame")} />
       </Group>

@@ -150,7 +150,7 @@ errors and emits `recording://stopped`. Errors carry stable codes
   `scrub_project` removes keys/titles and leftover sidecars.
 * Hotkeys default to uncommon chords, are configurable, never start a recording
   silently (only a visible window is told; the UI runs its countdown), and the
-  WGC capture border stays on.
+  WGC capture border is on unless turned off in Settings.
 * The system cursor is not baked by default (`cursorBaked` in project.json).
 * Path policy (`src-tauri/src/paths.rs`), project validation (size and range
   caps), compact JSON, `meta.json` for cheap listings.

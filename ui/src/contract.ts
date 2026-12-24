@@ -252,6 +252,7 @@ export interface WireWebcam {
   contrast?: number;
   saturation?: number;
   shadow?: number;
+  findPerson?: boolean;
   chromaKey?: { enabled: boolean; color: string; similarity: number; smoothness: number; spill: number };
   background?: { kind: "none" | "color" | "gradient" | "image" | "blur"; color: string; gradient: string; image?: string; blur: number };
 }
@@ -326,6 +327,8 @@ export interface WireEditList {
   /** Optional on read (missing = none), always written. */
   speed?: WireSpeedSegment[];
   annotations?: WireAnnotation[];
+  /** Crop of the screen video (fractions of the frame); missing = no crop. */
+  crop?: { x: number; y: number; w: number; h: number };
   /** Clip boundaries inside kept ranges (timeline round-trip only). */
   splits?: number[];
   /** Opaque cosmetic editor state (zoom defaults), round-tripped verbatim by Rust (size-capped). */

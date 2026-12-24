@@ -10,6 +10,9 @@ mod lines;
 mod server;
 mod shapes;
 
+/// Shapes and motions, shared with the editor so both build them the same way.
+pub use shapes::{AnnotationSpec, add_annotation};
+
 #[cfg(windows)]
 mod backend;
 
