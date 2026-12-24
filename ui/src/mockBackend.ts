@@ -3,6 +3,7 @@
  * of src-tauri/src/backend.rs (see contract.ts) so the browser demo runs the
  * same adapter code as the desktop app. All data here is fake.
  */
+import type { ShapeSpec } from "./types";
 import type {
   WireCaptureSource,
   WireClickEvent,
@@ -232,6 +233,7 @@ export function generateMockProject(dir: string, durationMs?: number, captureKey
           contrast: 1,
           saturation: 1,
           shadow: 0.4,
+          findPerson: false,
           chromaKey: { enabled: false, color: "#00ff00", similarity: 0.4, smoothness: 0.1, spill: 0.5 },
           background: { kind: "none", color: "#11141c", gradient: "linear-gradient(135deg,#a1c4fd,#c2e9fb)", blur: 0.5 },
         },
@@ -334,6 +336,18 @@ const COMMANDS: Record<string, (a: Record<string, unknown>) => unknown> = {
   },
   async import_background() {
     return { file: "background-0123456789abcdef.png" };
+  },
+  /** Stand-in for the person finder: a head and shoulders in the middle. */
+  async person_mask() {
+    const mask = new Uint8Array(256 * 144);
+    for (let y = 0; y < 144; y++) {
+      for (let x = 0; x < 256; x++) {
+        const head = Math.hypot(x - 128, y - 56) < 34;
+        const body = y > 84 && Math.hypot((x - 128) / 1.8, y - 148) < 62;
+        if (head || body) mask[y * 256 + x] = 255;
+      }
+    }
+    return mask.buffer;
   },
   async suggest_cuts() {
     await delay(200);
@@ -502,6 +516,13 @@ const COMMANDS: Record<string, (a: Record<string, unknown>) => unknown> = {
   async generate_auto_zoom(a): Promise<WireZoomSegment[]> {
     const p = a.project as WireProject;
     return mockAutoZoom({ canvas: p.canvas, durationMs: p.durationMs, clicks: p.tracks.clicks }, (a.preset as WireZoomPreset) ?? "balanced");
+  },
+
+  // Demo only, without motion: the real shapes are built in Rust (shared with the MCP connector).
+  async add_shape(a) {
+    const s = a.shape as ShapeSpec;
+    const kinds = s.kind === "callout" ? ["rect", "text"] : s.kind === "badge" ? ["ellipse", "text"] : s.kind === "underline" ? ["line"] : s.kind === "pulse" ? ["ellipse"] : [s.kind];
+    return kinds.map((kind, i) => ({ id: `mock-shape-${i}`, kind, startMs: s.startMs, endMs: s.endMs, x: s.x, y: s.y, w: s.w, h: s.kind === "pulse" ? s.w : s.h, x2: s.kind === "underline" ? s.x + s.w : s.x2, y2: s.kind === "underline" ? s.y : s.y2, color: s.color ?? "#4ed2fb", strokeWidth: 4, fill: false, text: kind === "text" ? (s.text ?? "") : "", fontSize: 32, opacity: 1, strength: 0.5, dim: 0.6, cornerRadius: 8, fadeMs: 150 }));
   },
 
   async export_project(a): Promise<WireExportResult> {

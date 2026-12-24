@@ -62,7 +62,7 @@ Using a fixed-version runtime bundled inside Frostcap is not planned.
 - **Windows N and KN editions** ship without Media Foundation's media features. Users must
   install the free **Media Feature Pack** from Microsoft (Settings -> Apps -> Optional
   features on recent versions) or recording and export will fail.
-- Planned GIF export uses the `gif` crate (MIT/Apache-2.0); GIF's LZW patents have expired.
+- GIF export uses the `gif` crate (MIT/Apache-2.0); GIF's LZW patents have expired.
 
 ## Name and logo
 

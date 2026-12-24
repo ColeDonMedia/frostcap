@@ -43,6 +43,7 @@ export function defaultStyle(): ProjectStyle {
       contrast: 1,
       saturation: 1,
       shadow: 0.4,
+      findPerson: false,
       chromaKey: { enabled: false, color: "#00ff00", similarity: 0.4, smoothness: 0.1, spill: 0.5 },
       background: { kind: "none", color: "#11141c", gradient: "linear-gradient(135deg,#a1c4fd,#c2e9fb)", blur: 0.5 },
     },

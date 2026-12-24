@@ -65,6 +65,13 @@ foreground window each time it changes, even when you record a whole monitor. Ti
 contain document names, e-mail subjects, chat names or web page titles. They are stored in
 `project.json`; they are not burned into the exported video.
 
+## Webcam person finder
+
+"Find me without a green screen" is **off by default**. When you turn it on for a recording,
+a small model built into Frostcap looks at your webcam video in the preview and on export to
+tell you apart from the room behind you. It runs on your PC: no picture leaves it, the video
+file is not changed and the outline it works out is not saved. It does not identify anyone.
+
 ## Where data is stored
 
 | Item | Location (default) |

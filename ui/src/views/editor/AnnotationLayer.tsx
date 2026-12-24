@@ -61,7 +61,7 @@ export function AnnotationLayer({ w, h, ghost }: { w: number; h: number; ghost: 
     e.stopPropagation();
     const step = e.shiftKey ? 0.05 : 0.005;
     const handle: Handle = e.altKey ? (isSegment(a.kind) ? "end" : "se") : "body";
-    const n = applyDrag(a, handle, dir[0] * step, dir[1] * step);
+    const n = applyDrag(a, handle, dir[0] * step, dir[1] * step, project?.crop);
     ed().updateAnnotation(a.id, { x: n.x, y: n.y, w: n.w, h: n.h, x2: n.x2, y2: n.y2 }, { coalesce: `annk.${a.id}` });
   };
 

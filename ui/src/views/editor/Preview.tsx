@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as RPointerEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as RPointerEvent, useMemo } from "react";
 import { useEditor } from "../../store/editor";
 import { useApp } from "../../store/app";
-import { canvasToContent, renderFrame } from "../../lib/render";
+import { canvasToContent, renderFrame, webcamVisible } from "../../lib/render";
+import { frameRgb, maskImage, PersonMaskFeed } from "../../lib/personMask";
+import { FULL_CROP } from "../../lib/crop";
 import { applyDrag, hitTest, visibleAnnotations, type Handle } from "../../lib/annotations";
 import { rgbToHex } from "../../lib/chroma";
 import { sampleWebcam, webcamRect } from "../../lib/overlay";
 import { t } from "../../i18n";
-import type { Annotation, AnnotationKind } from "../../types";
+import type { Annotation, AnnotationKind, ShapeDraft } from "../../types";
 import type { AspectPreset } from "../../types";
 import type { MediaEngine } from "../../lib/media";
 import { backend, isTauri, joinPath } from "../../backend";
@@ -50,7 +52,11 @@ function useProjectImages(dir: string | undefined, bgFile: string | undefined, c
   return imgs;
 }
 
+/** The rubber band shown while placing a ready-made shape. */
+const ghostKind = (d: ShapeDraft): AnnotationKind => (d.shape === "arrow" || d.shape === "line" ? d.shape : "rect");
+
 type Drag =
+  | { mode: "shape"; draft: ShapeDraft; p1: { x: number; y: number } }
   | { mode: "create"; kind: AnnotationKind; p1: { x: number; y: number } }
   | { mode: "edit"; id: string; handle: Handle; last: { x: number; y: number } };
 
@@ -67,6 +73,32 @@ export function Preview({ aspect, engine }: { aspect: AspectPreset; engine: Medi
   const images = useProjectImages(project?.media.dir, project?.style.backgroundImage?.file, project?.style.webcam.background.image);
   const imagesRef = useRef(images);
   imagesRef.current = images;
+  // The person finder's mask and its one-at-a-time requests, per recording.
+  const redraw = useRef(() => {});
+  const mask = useRef<CanvasImageSource | null>(null);
+  const feed = useMemo(() => {
+    mask.current = null;
+    const grabCanvas = document.createElement("canvas");
+    const maskCanvas = document.createElement("canvas");
+    return new PersonMaskFeed<CanvasImageSource>(
+      (rgb) => backend.personMask(rgb),
+      (frame) => frameRgb(frame, grabCanvas),
+      (m) => {
+        mask.current = maskImage(m, maskCanvas);
+        redraw.current();
+      },
+      (e) => {
+        console.warn("person finder failed", e);
+        // An old silhouette would cut every later frame wrongly.
+        mask.current = null;
+        redraw.current();
+        useEditor.setState({ personFailed: true });
+        useApp.getState().showToast(t("webcam.errFind"), "error");
+      },
+    );
+    // Switching the finder off and on again is how a failed one gets another try.
+  }, [project?.media.dir, project?.style.webcam.findPerson]);
+  useEffect(() => useEditor.setState({ personFailed: false }), [feed]);
 
   useEffect(() => {
     const el = wrap.current!;
@@ -103,16 +135,21 @@ export function Preview({ aspect, engine }: { aspect: AspectPreset; engine: Medi
       const fps = project.media.fps;
       if (playing && fps > 0 && now - lastDraw < 900 / fps) return;
       lastDraw = now;
+      const cam = engine?.webcamFrame() ?? null;
+      const findPerson = project.style.webcam.findPerson && webcamVisible(project);
+      if (findPerson && cam) feed.request(cam, (cam as HTMLVideoElement).currentTime);
       renderFrame(ctx, c.width, c.height, project, playhead, {
         showFocus: selection?.kind === "zoom",
         frame: engine?.frame() ?? null,
-        webcamFrame: engine?.webcamFrame() ?? null,
+        webcamFrame: cam,
+        webcamPerson: findPerson ? mask.current : null,
         images: { background: imagesRef.current.background, webcamBackground: imagesRef.current.webcamBackground },
       });
     };
     const schedule = () => {
       if (!raf) raf = requestAnimationFrame(draw);
     };
+    redraw.current = schedule;
     draw();
     const unsub = useEditor.subscribe(schedule);
     const unFrame = engine?.onFrame(() => {
@@ -124,7 +161,7 @@ export function Preview({ aspect, engine }: { aspect: AspectPreset; engine: Medi
       unFrame?.();
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [size, engine]);
+  }, [size, engine, feed]);
 
   // Eyedropper: Esc cancels.
   const eyedropper = useEditor((s) => s.eyedropper);
@@ -140,10 +177,17 @@ export function Preview({ aspect, engine }: { aspect: AspectPreset; engine: Medi
     return () => window.removeEventListener("keydown", onKey, true);
   }, [eyedropper]);
 
-  const point = (e: { clientX: number; clientY: number }, el: HTMLElement) => {
+  /** Pointer position in content units. Creating stays inside the crop; picking and dragging must reach outside it. */
+  const point = (e: { clientX: number; clientY: number }, el: HTMLElement, inCrop = true) => {
     const rect = el.getBoundingClientRect();
     const st = useEditor.getState();
-    return { rect, st, ...canvasToContent(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height, st.project!, st.playhead) };
+    return { rect, st, ...canvasToContent(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height, st.project!, st.playhead, inCrop) };
+  };
+
+  /** Hit test with the pick radius relative to the visible picture. */
+  const pick = (a: Annotation, x: number, y: number) => {
+    const c = useEditor.getState().project!.crop ?? FULL_CROP;
+    return hitTest(a, x, y, PICK_TOL * c.w, PICK_TOL * c.h);
   };
 
   const sampleEyedropper = (e: RPointerEvent<HTMLCanvasElement>) => {
@@ -171,6 +215,7 @@ export function Preview({ aspect, engine }: { aspect: AspectPreset; engine: Medi
   };
 
   const onPointerDown = (e: RPointerEvent<HTMLCanvasElement>) => {
+    suppressClick.current = false;
     const st0 = useEditor.getState();
     if (!st0.project || e.button !== 0) return;
     if (st0.eyedropper) {
@@ -179,6 +224,13 @@ export function Preview({ aspect, engine }: { aspect: AspectPreset; engine: Medi
       return;
     }
     const { st, x, y } = point(e, e.currentTarget);
+    if (st.shapeDraft) {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      suppressClick.current = true;
+      drag.current = { mode: "shape", draft: st.shapeDraft, p1: { x, y } };
+      setGhost({ kind: ghostKind(st.shapeDraft), p1: { x, y }, p2: { x, y } });
+      return;
+    }
     if (st.tool) {
       e.currentTarget.setPointerCapture?.(e.pointerId);
       suppressClick.current = true;
@@ -190,15 +242,16 @@ export function Preview({ aspect, engine }: { aspect: AspectPreset; engine: Medi
     const vis = visibleAnnotations(st.project!.annotations, st.playhead);
     const sel = st.selection?.kind === "annotation" ? vis.find((a) => a.id === st.selection!.id) : undefined;
     const order: Annotation[] = [...(sel ? [sel] : []), ...vis.filter((a) => a !== sel).reverse()];
+    const raw = point(e, e.currentTarget, false);
     for (const a of order) {
-      const h = hitTest(a, x, y, PICK_TOL);
+      const h = pick(a, raw.x, raw.y);
       if (!h) continue;
       e.currentTarget.setPointerCapture?.(e.pointerId);
       suppressClick.current = true;
       st.select({ kind: "annotation", id: a.id });
       st.setPlaying(false);
       st.beginGesture();
-      drag.current = { mode: "edit", id: a.id, handle: h, last: { x, y } };
+      drag.current = { mode: "edit", id: a.id, handle: h, last: { x: raw.x, y: raw.y } };
       return;
     }
   };
@@ -206,14 +259,18 @@ export function Preview({ aspect, engine }: { aspect: AspectPreset; engine: Medi
   const onPointerMove = (e: RPointerEvent<HTMLCanvasElement>) => {
     const d = drag.current;
     if (!d) return;
-    const { st, x, y } = point(e, e.currentTarget);
+    const { st, x, y } = point(e, e.currentTarget, d.mode !== "edit");
     if (d.mode === "create") {
       setGhost({ kind: d.kind, p1: d.p1, p2: { x, y } });
       return;
     }
+    if (d.mode === "shape") {
+      setGhost({ kind: ghostKind(d.draft), p1: d.p1, p2: { x, y } });
+      return;
+    }
     const a = st.project!.annotations.find((q) => q.id === d.id);
     if (!a) return;
-    const n = applyDrag(a, d.handle, x - d.last.x, y - d.last.y);
+    const n = applyDrag(a, d.handle, x - d.last.x, y - d.last.y, st.project!.crop);
     d.last = { x, y };
     st.updateAnnotation(a.id, { x: n.x, y: n.y, w: n.w, h: n.h, x2: n.x2, y2: n.y2 }, { history: false });
   };
@@ -227,15 +284,20 @@ export function Preview({ aspect, engine }: { aspect: AspectPreset; engine: Medi
       const { x, y } = point(e, e.currentTarget);
       setGhost(null);
       st.addAnnotation(d.kind, d.p1, { x, y });
+    } else if (d.mode === "shape") {
+      const { x, y } = point(e, e.currentTarget);
+      setGhost(null);
+      // Escape or a cancelled pointer during the drag places nothing.
+      if (st.shapeDraft && e.type !== "pointercancel") void st.addShape(d.draft, d.p1, { x, y });
     } else {
       st.endGesture();
     }
-    queueMicrotask(() => (suppressClick.current = false));
   };
 
   /** With a zoom segment selected, clicking the preview sets its focus point. */
   const onClick = (e: MouseEvent<HTMLCanvasElement>) => {
-    if (suppressClick.current) return;
+    // The click that ends a drag on the canvas is not a focus click.
+    if (suppressClick.current) return void (suppressClick.current = false);
     const st = useEditor.getState();
     if (!st.project || st.selection?.kind !== "zoom") return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -244,10 +306,10 @@ export function Preview({ aspect, engine }: { aspect: AspectPreset; engine: Medi
   };
 
   const onDoubleClick = (e: MouseEvent<HTMLCanvasElement>) => {
-    const { st, x, y } = point(e, e.currentTarget);
+    const { st, x, y } = point(e, e.currentTarget, false);
     const a = visibleAnnotations(st.project!.annotations, st.playhead)
       .reverse()
-      .find((q) => q.kind === "text" && hitTest(q, x, y, PICK_TOL));
+      .find((q) => q.kind === "text" && pick(q, x, y));
     if (a) {
       st.select({ kind: "annotation", id: a.id });
       st.setTextEdit(a.id);
@@ -256,13 +318,14 @@ export function Preview({ aspect, engine }: { aspect: AspectPreset; engine: Medi
 
   const sel = useEditor((s) => s.selection);
   const tool = useEditor((s) => s.tool);
+  const drawingShape = useEditor((s) => !!s.shapeDraft);
 
   return (
     <div className="preview" ref={wrap}>
       <div style={{ position: "relative", width: size.w, height: size.h }}>
         <canvas
           ref={canvas}
-          style={{ width: size.w, height: size.h, cursor: eyedropper ? "crosshair" : tool || sel?.kind === "zoom" ? "crosshair" : "default", touchAction: "none" }}
+          style={{ width: size.w, height: size.h, cursor: eyedropper ? "crosshair" : tool || drawingShape || sel?.kind === "zoom" ? "crosshair" : "default", touchAction: "none" }}
           role="img"
           aria-label={sel?.kind === "zoom" ? t("preview.zoomFocus") : t("preview.video")}
           onClick={onClick}

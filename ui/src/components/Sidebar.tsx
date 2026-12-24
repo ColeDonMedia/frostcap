@@ -2,6 +2,7 @@ import { Circle, Clapperboard, Settings as Gear, Moon, Sun, Monitor } from "luci
 import { useApp, type View, type ThemePref } from "../store/app";
 import { BrandMark } from "./BrandMark";
 import { t, type MessageKey } from "../i18n";
+import { version } from "../../package.json";
 
 const NAV: { view: View; label: MessageKey; icon: typeof Circle; key: string }[] = [
   { view: "recorder", label: "nav.record", icon: Circle, key: "1" },
@@ -63,7 +64,7 @@ export function Sidebar() {
           <ThemeIcon size={18} aria-hidden="true" />
           <span className="navbtn__label">{t("nav.theme", { theme: t(`theme.${theme}`) })}</span>
         </button>
-        <div className="sidebar__meta">Frostcap 0.1 · MIT</div>
+        <div className="sidebar__meta">{`Frostcap ${version} · MIT`}</div>
       </div>
     </nav>
   );

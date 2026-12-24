@@ -1264,6 +1264,19 @@ mod win {
                 (g[0] - g[1]).abs() < 35 && (g[1] - g[2]).abs() < 35 && g[1] > 80,
                 format!("background blur: desaturated blurred camera {g:?}"),
             );
+            // Person finder: the synthetic camera has no person in it, so the
+            // cutout removes (nearly) all of it and the screen shows through.
+            p.edits.style.webcam.background.kind = WebcamBackgroundKind::None;
+            p.edits.style.webcam.find_person = true;
+            let o = cctx.export("person-cutout", &p);
+            let f = frame(&o, t_in);
+            let g = rgb(&f, green_pt.0, green_pt.1);
+            let want = rgb(fa, green_pt.0, green_pt.1);
+            check(
+                (0..3).all(|i| (g[i] - want[i]).abs() <= 40),
+                format!("person finder, no person: screen shows through {g:?} (control {want:?})"),
+            );
+            p.edits.style.webcam.find_person = false;
             p.edits.style.webcam.background.kind = WebcamBackgroundKind::None;
             p.edits.style.webcam.chroma_key.enabled = false;
             p.edits.style.webcam.mirror = true;

@@ -187,6 +187,34 @@ export interface Annotation {
   fadeMs: Ms;
 }
 
+/** Shapes the backend can build in one go (same names as the MCP connector). */
+export type ShapeKind = "callout" | "badge" | "underline" | "pulse" | "text" | "arrow" | "line" | "rect" | "ellipse" | "highlight";
+export type MotionKind = "grow" | "draw" | "slide" | "pop" | "fade" | "blink";
+
+/** Arguments of `add_shape`; geometry is 0..1 on the screen content. Mirrors Rust `AnnotationSpec`. */
+export interface ShapeSpec {
+  kind: ShapeKind;
+  startMs: Ms;
+  endMs: Ms;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  x2: number;
+  y2: number;
+  text?: string;
+  motion?: MotionKind;
+  color?: string;
+  opacity?: number;
+}
+
+/** The shape picked in the editor, waiting for a drag on the preview. */
+export interface ShapeDraft {
+  shape: ShapeKind;
+  motion: MotionKind | "";
+  text: string;
+}
+
 /** Playback speed on the source clock (cuts apply first). Mirrors Rust `edits.speed`. */
 export interface SpeedSegment {
   id: string;
@@ -214,7 +242,9 @@ export interface WebcamStyle {
   saturation: number;
   shadow: number;
   chromaKey: { enabled: boolean; color: string; similarity: number; smoothness: number; spill: number };
-  /** Replaces the keyed-out area; only applies while chromaKey.enabled. */
+  /** Find the person with the on-device model; used instead of chromaKey. */
+  findPerson: boolean;
+  /** Shows behind the keyed or person-found subject; needs chromaKey.enabled or findPerson. */
   background: { kind: WebcamBackgroundKind; color: string; gradient: string; image?: string; blur: number };
 }
 
@@ -304,6 +334,14 @@ export interface ProjectMedia {
   durationMs: Ms;
 }
 
+/** A rectangle in fractions (0..1) of the full source frame. */
+export interface Crop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface Project {
   name: string;
   /** ISO-8601 */
@@ -317,6 +355,8 @@ export interface Project {
   annotations: Annotation[];
   speed: SpeedSegment[];
   clips: Clip[];
+  /** Visible part of the screen recording; absent = the whole frame. */
+  crop?: Crop;
   captions: CaptionCue[];
   style: ProjectStyle;
   /** System cursor is baked into screen.mp4; the editor does not redraw it. */

@@ -206,6 +206,15 @@ describe("editor v2 fields (fixtures/project.editor-v2.json)", () => {
     expect(p.style.webcam).toMatchObject({ mirror: true, borderWidth: 4, borderColor: "#4ed2fb", chromaKey: { enabled: true }, background: { kind: "image", image: "background-0123456789abcdef.png" } });
   });
 
+  it("keeps the person-finder switch, and leaves it off for older projects", () => {
+    const q = structuredClone(p);
+    q.style.webcam.findPerson = true;
+    expect(toWireProject(q).edits!.style.webcam!.findPerson).toBe(true);
+    const old = structuredClone(sample);
+    delete old.edits!.style.webcam!.findPerson;
+    expect(fromWireProject(old, "x").style.webcam.findPerson).toBe(false);
+  });
+
   it("projects without the new fields get the Rust defaults and leave backgroundImage out", () => {
     const old = structuredClone(sample);
     delete old.edits!.annotations;
@@ -236,5 +245,25 @@ describe("editor v2 fields (fixtures/project.editor-v2.json)", () => {
     ]);
     expect(w.style.webcam).toMatchObject({ margin: 0.2, borderWidth: 0, brightness: 1, contrast: 2, chromaKey: { spill: 1, color: "#00ff00" } });
     expect(w.style.backgroundImage!.blur).toBe(100);
+  });
+});
+
+describe("crop on the wire", () => {
+  const load = (w: WireProject) => fromWireProject(w, "x");
+
+  it("round-trips, and clearing it removes the key", () => {
+    const w = structuredClone(sample);
+    w.edits!.crop = { x: 0.1, y: 0.2, w: 0.5, h: 0.6 };
+    const p = load(w);
+    expect(p.crop).toEqual({ x: 0.1, y: 0.2, w: 0.5, h: 0.6 });
+    expect(toWireProject(p).edits!.crop).toEqual(p.crop);
+    expect("crop" in toWireProject({ ...p, crop: undefined }).edits!).toBe(false);
+  });
+
+  it("is absent for old projects and never saved out of range", () => {
+    expect(load(structuredClone(legacy)).crop).toBeUndefined();
+    expect("crop" in toWireProject(load(structuredClone(legacy))).edits!).toBe(false);
+    const p = load(structuredClone(sample));
+    expect(toWireProject({ ...p, crop: { x: 2, y: 0, w: 0, h: 1 } }).edits!.crop).toEqual({ x: 0.9, y: 0, w: 0.1, h: 1 });
   });
 });

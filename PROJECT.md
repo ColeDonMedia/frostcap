@@ -1,0 +1,49 @@
+# Frostcap — master document
+
+## What it is
+A free, MIT-licensed screen recorder and editor for Windows. Record the screen, webcam and audio, edit the result on your PC, and export it.
+
+## Stack and why
+- Tauri v2 + Rust: small desktop app, native Windows capture.
+- wgpu (`crates/frostcap-render`): GPU compositing for export.
+- React 19 + TypeScript + Vite (`ui/`): the editor interface.
+- Windows Media Foundation: video and audio encoding, so no codecs are bundled.
+
+## How to run it
+Run `. .\env.ps1` first. Commands are listed in CLAUDE.md.
+
+## Architecture map
+See ARCHITECTURE.md and docs/CONTRACT.md (the UI to backend contract).
+
+## Boundaries
+<leave this line as it is: the first checkpoint replaces it from `bounds-check.mjs --suggest` with what each area may import
+(`- src/billing/ may use: src/lib/, src/db/invoices.ts`) and the one owner of each kind of stored data
+(`- src/db/invoices.ts only used by: src/billing/ — billing owns invoices`), and `bounds-check.mjs` checks every import against it>
+
+## Decisions
+See DECISIONS.md.
+
+## Current state
+- Released builds: recording, editing, export, 21 interface languages, built-in AI connector (`--mcp`).
+- 0.4.0 (being released): ready-made and animated shapes, crop after recording, and webcam backgrounds without a green screen (Google's on-device model). Tried in the built app on a real clip, preview and export. Not tried in an installed copy.
+
+## Known problems
+- Person finder: hard straight edge where you reach the camera frame's edge, slight halo in blur, shimmer on close-ups and an arm pointed at the camera. Exports are slower.
+- The shapes and crop screens have not been looked at in a running app.
+- Exports smaller than about 64x48 pixels fail with a Windows encoder error.
+- On a very small crop, full-strength blur is weaker than on the uncropped picture.
+- Translations are not checked by native speakers.
+- The installer has not been tried on a clean computer.
+
+## Data inventory
+No personal data is collected. Recordings and projects stay on the user's PC, and the app makes no network calls.
+
+## Success measures
+TODO
+
+## Risks
+TODO
+
+## Next steps
+1. Look at the shapes and crop screens in a running app.
+2. Publish 0.4.0 and try the installer on a clean computer.

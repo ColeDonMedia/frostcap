@@ -2,6 +2,7 @@
 //! (background, shadow, window frame, zoomed video, ripples, cursor, webcam,
 //! captions, keys) -> NV12 (BT.709 limited) or RGBA readback, pipelined.
 
+use crate::segment;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -332,6 +333,8 @@ pub struct Compositor {
     bg_tex: Option<wgpu::Texture>,
     ann_tex: Option<wgpu::Texture>,
     cambg_tex: Option<wgpu::Texture>,
+    /// The person model's mask of the current webcam frame.
+    mask_tex: Option<wgpu::Texture>,
     uniforms: wgpu::Buffer,
     out: wgpu::Texture,
     y_out: wgpu::Texture,
@@ -345,7 +348,7 @@ pub struct Compositor {
     spare: Vec<Vec<u8>>,
 }
 
-const UNIFORM_VEC4S: usize = 77;
+const UNIFORM_VEC4S: usize = 79;
 
 /// Most readback buffers kept for reuse.
 const MAX_SPARE: usize = 8;
@@ -603,6 +606,7 @@ impl Compositor {
             bg_tex: None,
             ann_tex: None,
             cambg_tex: None,
+            mask_tex: None,
             uniforms,
             out,
             y_out,
@@ -773,6 +777,42 @@ impl Compositor {
             .map(|b| self.rgba_tex(b, self.w, self.h));
     }
 
+    /// Upload the person mask of the current webcam frame
+    /// (`segment::WIDTH x segment::HEIGHT`, 255 = person).
+    pub fn set_webcam_mask(&mut self, mask: &[u8]) {
+        let (w, h) = (segment::WIDTH as u32, segment::HEIGHT as u32);
+        if mask.len() != (w * h) as usize {
+            return;
+        }
+        if self.mask_tex.is_none() {
+            self.comp_bg = None;
+        }
+        let t = self.mask_tex.get_or_insert_with(|| {
+            tex(
+                &self.gpu.device,
+                w,
+                h,
+                wgpu::TextureFormat::R8Unorm,
+                1,
+                wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            )
+        });
+        self.gpu.queue.write_texture(
+            t.as_image_copy(),
+            mask,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+
     /// Set (or clear) the webcam background image: premultiplied RGBA8, `side x side`.
     pub fn set_webcam_background(&mut self, img: Option<(&[u8], u32)>) {
         self.comp_bg = None;
@@ -891,6 +931,19 @@ impl Compositor {
         };
         v4(s.radius, s.bar_h, kind, s.bezel);
         v4(s.video.x, s.video.y, s.video.x1(), s.video.y1());
+        v4(s.view.x, s.view.y, s.view.x1(), s.view.y1());
+        // The crop in video uv; all zero without one.
+        if s.cropped {
+            let (w, h) = (s.video.w.max(1e-3), s.video.h.max(1e-3));
+            v4(
+                (s.view.x - s.video.x) / w,
+                (s.view.y - s.video.y) / h,
+                (s.view.x1() - s.video.x) / w,
+                (s.view.y1() - s.video.y) / h,
+            );
+        } else {
+            v4(0.0, 0.0, 0.0, 0.0);
+        }
         v4(
             s.ripples.len().min(MAX_RIPPLES) as f64,
             s.ripple_lw,
@@ -955,7 +1008,14 @@ impl Compositor {
                 v4(
                     k.smoothness,
                     k.spill,
-                    if w.key.is_some() { 1.0 } else { 0.0 },
+                    // Mask source: 0 none, 1 colour key, 2 person model.
+                    if w.person {
+                        2.0
+                    } else if w.key.is_some() {
+                        1.0
+                    } else {
+                        0.0
+                    },
                     if w.mirror { 1.0 } else { 0.0 },
                 );
                 v4(w.bg_kind, w.bg_blur, w.bg_angle.to_radians(), 0.0);
@@ -1025,6 +1085,7 @@ impl Compositor {
         let bgt = self.bg_tex.as_ref().map_or_else(|| blank.clone(), view);
         let annt = self.ann_tex.as_ref().map_or_else(|| blank.clone(), view);
         let cambg = self.cambg_tex.as_ref().map_or_else(|| blank.clone(), view);
+        let mask = self.mask_tex.as_ref().map_or_else(|| blank.clone(), view);
         let bg = self
             .gpu
             .device
@@ -1067,6 +1128,10 @@ impl Compositor {
                     wgpu::BindGroupEntry {
                         binding: 8,
                         resource: wgpu::BindingResource::TextureView(&annt),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 9,
+                        resource: wgpu::BindingResource::TextureView(&mask),
                     },
                 ],
             });
@@ -1784,6 +1849,225 @@ mod tests {
         )
     }
 
+    /// 64x36: red inside the crop (x 32..48, y 9..27) with a blue 4x4 marker
+    /// at (36..40, 12..16), pure green everywhere outside it.
+    fn crop_screen() -> Vec<u8> {
+        (0..36)
+            .flat_map(|y| (0..64).map(move |x| (x, y)))
+            .flat_map(|(x, y)| {
+                if (36..40).contains(&x) && (12..16).contains(&y) {
+                    [0u8, 0, 255, 255]
+                } else if (32..48).contains(&x) && (9..27).contains(&y) {
+                    [255, 0, 0, 255]
+                } else {
+                    [0, 255, 0, 255]
+                }
+            })
+            .collect()
+    }
+
+    /// Full bleed: the 16x18 crop fills x 80..240 of 320x180, 10 px per source px.
+    fn cropped_bleed() -> RenderProject {
+        let mut p = full_bleed();
+        p.crop = Some(frostcap_project::CropRect {
+            x: 0.5,
+            y: 0.25,
+            w: 0.25,
+            h: 0.5,
+        });
+        p
+    }
+
+    fn render_crop(p: &RenderProject) -> Option<Vec<u8>> {
+        render(
+            p,
+            (320, 180),
+            Inputs {
+                screen: crop_screen(),
+                cam: None,
+                ann_text: None,
+                cam_bg: None,
+            },
+        )
+    }
+
+    /// Like `render`, but with the mip levels the exporter would allocate.
+    fn render_as_exported(p: &RenderProject, screen: &[u8]) -> Option<Vec<u8>> {
+        let _gpu = gpu_serial();
+        let gpu = warp().ok()?;
+        let (w, h) = (320u32, 180u32);
+        let (sw, sh) = p.canvas;
+        let lay = crate::math::layout(w.into(), h.into(), sw.into(), sh.into(), p);
+        let levels = crate::export::screen_levels(p, &lay, sw);
+        let mut c = Compositor::new(gpu, w, h, (sw, sh), levels, None, Readback::Rgba).unwrap();
+        c.upload_screen_rgba(screen);
+        let s = scene::build(p, w.into(), h.into(), 100.0, false);
+        let mut frames = c.submit(&s, 0, 0.0, [0.0, 0.0, 1.0, 1.0], 0.0).unwrap();
+        frames.extend(c.flush().unwrap());
+        Some(frames.pop().unwrap().1)
+    }
+
+    /// Stripes 8 px apart inside the crop `x 60..90, y 15..45`, green outside it.
+    fn small_crop_stripes() -> (RenderProject, Vec<u8>) {
+        let mut p = full_bleed();
+        p.canvas = (120, 60);
+        p.crop = Some(frostcap_project::CropRect {
+            x: 0.5,
+            y: 0.25,
+            w: 0.25,
+            h: 0.5,
+        });
+        let screen = (0..60)
+            .flat_map(|y| (0..120).map(move |x| (x, y)))
+            .flat_map(|(x, y)| {
+                if !((60..90).contains(&x) && (15..45).contains(&y)) {
+                    [0, 255, 0, 255]
+                } else if x % 8 < 4 {
+                    [0, 0, 0, 255]
+                } else {
+                    [255, 255, 255, 255]
+                }
+            })
+            .collect();
+        (p, screen)
+    }
+
+    #[test]
+    fn warp_crop_blur_and_pixelate_destroy_detail_at_export_levels() {
+        use crate::model::AnnKind as K;
+        for (kind, strength) in [(K::Blur, 0.5), (K::Pixelate, 1.0)] {
+            let (mut p, screen) = small_crop_stripes();
+            let mut a = ann(kind);
+            (a.x, a.y, a.w, a.h) = (0.5, 0.25, 0.25, 0.5);
+            a.strength = strength;
+            p.annotations = vec![a];
+            let Some(f) = render_as_exported(&p, &screen) else {
+                return;
+            };
+            // The view is the centred 180 x 180 square.
+            let reds = (40..140).flat_map(|y| (110..210).map(move |x| (x, y)));
+            let (lo, hi) = reds.fold((255u8, 0u8), |(lo, hi), (x, y)| {
+                let v = f[(y * 320 + x) * 4];
+                (lo.min(v), hi.max(v))
+            });
+            assert!(hi - lo < 40, "{kind:?}: {lo}..{hi}");
+            assert_eq!(green_pixels(&f), 0, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn warp_crop_does_not_weaken_blur_on_a_downscaled_source() {
+        // 1280x720 exported at 320x180: stripes 16 px apart, flat at the uncropped blur level.
+        let screen: Vec<u8> = (0..720)
+            .flat_map(|_| (0..1280).map(|x| if x % 16 < 8 { 0 } else { 255 }))
+            .flat_map(|v| [v, v, v, 255])
+            .collect();
+        for crop in [None, Some((0.25, 0.25, 0.5, 0.5))] {
+            let mut p = full_bleed();
+            p.canvas = (1280, 720);
+            p.crop = crop.map(|(x, y, w, h)| frostcap_project::CropRect { x, y, w, h });
+            let mut a = ann(crate::model::AnnKind::Blur);
+            (a.x, a.y, a.w, a.h) = (0.0, 0.0, 1.0, 1.0);
+            a.strength = 0.2;
+            p.annotations = vec![a];
+            let Some(f) = render_as_exported(&p, &screen) else {
+                return;
+            };
+            let middle = (60..120).flat_map(|y| (80..240).map(move |x| (x, y)));
+            let (lo, hi) = middle.fold((255u8, 0u8), |(lo, hi), (x, y)| {
+                let v = f[(y * 320 + x) * 4];
+                (lo.min(v), hi.max(v))
+            });
+            assert!(hi - lo < 40, "crop {crop:?}: {lo}..{hi}");
+        }
+    }
+
+    fn green_pixels(f: &[u8]) -> usize {
+        f.as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[1] > p[0].saturating_add(30) && p[1] > p[2].saturating_add(30))
+            .count()
+    }
+
+    #[test]
+    fn warp_crop_never_shows_pixels_outside_it() {
+        let mut p = cropped_bleed();
+        let Some(f) = render_crop(&p) else { return };
+        let w = 320;
+        for (x, y) in [(81.0, 1.0), (238.0, 1.0), (81.0, 178.0), (238.0, 178.0)] {
+            assert_eq!(at(&f, w, x, y), [255, 0, 0], "view corner {x},{y}");
+        }
+        assert_eq!(at(&f, w, 140.0, 50.0), [0, 0, 255], "marker");
+        assert!(dist(at(&f, w, 40.0, 90.0), [255, 0, 0]) > 60, "backdrop");
+        assert_eq!(green_pixels(&f), 0, "unzoomed");
+        // Zoomed with the focus well outside the crop, in every frame style.
+        p.zooms = vec![crate::model::ZoomSegment {
+            start_ms: 0.0,
+            end_ms: 1000.0,
+            cx: 0.02,
+            cy: 0.98,
+            scale: 3.0,
+            easing: crate::model::Easing::Linear,
+            transition_ms: 1.0,
+        }];
+        for frame in [Frame::None, Frame::Windows, Frame::Laptop, Frame::Phone] {
+            p.style.frame = frame;
+            p.style.padding = 8.0;
+            assert_eq!(green_pixels(&render_crop(&p).unwrap()), 0, "{frame:?}");
+        }
+    }
+
+    #[test]
+    fn warp_crop_annotation_lands_on_its_source_pixels() {
+        let mut p = cropped_bleed();
+        let mut a = ann(crate::model::AnnKind::Rect);
+        (a.x, a.y, a.w, a.h) = (36.0 / 64.0, 12.0 / 36.0, 4.0 / 64.0, 4.0 / 36.0);
+        a.fill = true;
+        a.color = [1.0, 1.0, 0.0];
+        p.annotations = vec![a];
+        let Some(f) = render_crop(&p) else { return };
+        assert_eq!(at(&f, 320, 140.0, 50.0), [255, 255, 0]);
+        assert_eq!(at(&f, 320, 122.0, 32.0), [255, 255, 0], "marker corner");
+        assert_eq!(at(&f, 320, 105.0, 50.0), [255, 0, 0], "beside the marker");
+    }
+
+    #[test]
+    fn warp_crop_blur_and_pixelate_ignore_what_was_cut_off() {
+        use crate::model::AnnKind as K;
+        for kind in [K::Blur, K::Pixelate] {
+            let mut p = cropped_bleed();
+            let mut a = ann(kind);
+            (a.x, a.y, a.w, a.h) = (0.5, 0.25, 0.25, 0.5);
+            a.strength = 1.0;
+            p.annotations = vec![a];
+            let Some(f) = render_crop(&p) else { return };
+            assert_eq!(green_pixels(&f), 0, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn warp_crop_clips_the_cursor_and_ripple_at_its_edge() {
+        let mut p = cropped_bleed();
+        p.style.cursor_size = 6.0;
+        p.style.click_ripple = true;
+        let Some(plain) = render_crop(&p) else { return };
+        // Just left of the crop: 10 px outside the view's left edge.
+        p.cursor = vec![(0.0, 31.0 / 64.0, 0.5)];
+        p.clicks = vec![(0.0, 31.0 / 64.0, 0.5)];
+        let f = render_crop(&p).unwrap();
+        let differs = |x0: usize, x1: usize| {
+            (0..180).any(|y| {
+                (x0..x1).any(|x| {
+                    let o = (y * 320 + x) * 4;
+                    f[o..o + 3] != plain[o..o + 3]
+                })
+            })
+        };
+        assert!(!differs(0, 80), "drawn outside the crop");
+        assert!(differs(80, 320), "the part inside the crop is still drawn");
+    }
+
     #[test]
     fn warp_annotation_rect_ellipse_highlight() {
         use crate::model::AnnKind as K;
@@ -2156,6 +2440,46 @@ mod tests {
             g[0].abs_diff(g[1]) <= 6 && g[1].abs_diff(g[2]) <= 6 && g[1] > 120 && g[1] < 230,
             "blurred grey {g:?}"
         );
+    }
+
+    #[test]
+    fn warp_webcam_person_mask_cuts_out_the_person() {
+        use crate::model::WebcamBg;
+        let mut p = cam_project();
+        p.style.webcam_person = true;
+        let cam = cam_split([0, 255, 0, 255], [220, 40, 40, 255]);
+        // The person is the right half of the frame.
+        let mask: Vec<u8> = (0..segment::WIDTH * segment::HEIGHT)
+            .map(|i| {
+                if i % segment::WIDTH < segment::WIDTH / 2 {
+                    0
+                } else {
+                    255
+                }
+            })
+            .collect();
+        let shot = |p: &RenderProject| {
+            let _gpu = gpu_serial();
+            let gpu = warp().ok()?;
+            let mut c = Compositor::new(gpu, 320, 180, p.canvas, 4, Some((16, 16)), Readback::Rgba)
+                .unwrap();
+            c.upload_screen_rgba(&[255u8, 255, 255, 255].repeat(64 * 36));
+            c.upload_webcam_rgba(&cam);
+            c.set_webcam_mask(&mask);
+            let s = scene::build(p, 320.0, 180.0, 100.0, true);
+            let mut frames = c.submit(&s, 0, 0.0, [0.0, 0.0, 1.0, 1.0], 0.0).unwrap();
+            frames.extend(c.flush().unwrap());
+            frames.pop().map(|f| f.1)
+        };
+        let Some(f) = shot(&p) else { return };
+        assert_eq!(at(&f, 320, 20.0, 45.0), [255, 255, 255], "room removed");
+        let r = at(&f, 320, 70.0, 45.0);
+        assert!(r[0] > 200 && r[1] < 70, "person kept: {r:?}");
+        // Blur keeps the room's colour (the green-screen blur is grey).
+        p.style.webcam_bg = WebcamBg::Blur(0.0);
+        let f = shot(&p).unwrap();
+        let g = at(&f, 320, 10.0, 45.0);
+        assert!(g[1] > g[0].saturating_add(60), "coloured blur: {g:?}");
     }
 
     /// One small webcam frame on `gpu`; returns the RGBA readback.

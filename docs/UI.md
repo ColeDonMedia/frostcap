@@ -40,7 +40,7 @@ Saving reuses `project.wire.tracks` **by reference**, so tracks are never copied
 
 ### Commands and events used
 
-- **Commands:** `list_sources` (thumbnails), `list_cameras`, `pick_region`, `start_recording` (`keys`, `webcam`), `pause_recording`/`resume_recording`, `stop_recording`, `recording_state`, `load_project`/`save_project`, `list_recent_projects`, `recover_project`, `scrub_project`, `generate_auto_zoom`, `export_project` (`preset` object + `jobId`), `cancel_export`, `pick_project`/`pick_folder`/`pick_save_path`, `reveal_in_folder`, `default_output_dir`, `hotkeys`.
+- **Commands:** `list_sources` (thumbnails), `list_cameras`, `pick_region`, `start_recording` (`keys`, `webcam`), `pause_recording`/`resume_recording`, `stop_recording`, `recording_state`, `load_project`/`save_project`, `list_recent_projects`, `recover_project`, `scrub_project`, `generate_auto_zoom`, `add_shape`, `export_project` (`preset` object + `jobId`), `cancel_export`, `pick_project`/`pick_folder`/`pick_save_path`, `reveal_in_folder`, `default_output_dir`, `hotkeys`.
 - **Events:** `recording://tick` (with `paused`), `recording://warning`, `recording://error`, `recording://stopped` (auto-stop: opens what was saved and explains the error), `export://progress` (by `jobId`, with `stage`), `hotkey://pressed`.
 - **Export target:** must come from `pick_save_path`, because the backend rejects other targets. The sheet opens the dialog on Export if no path was chosen yet.
 
@@ -50,7 +50,7 @@ Saving reuses `project.wire.tracks` **by reference**, so tracks are never copied
 - **Window titles:** opt-in (Settings → Privacy, default off). `start_recording` gets `windowTitles: true` only when the user opted in; otherwise the backend stores only an anonymous `windowId`.
 - **Hotkeys:** `hotkey://pressed` with `handled:false` while idle only starts recording if the main window is visible and not minimized, and always through the visible countdown. Hints show only chords that `hotkeys` reports as registered.
 - **Global hotkeys:** Settings → Global recording hotkeys shows each chord, marks chords another app owns as not active, and records new ones. They are validated like `Chord::from_str` (`lib/hotkeys.ts`: Ctrl or Win, at least two modifiers, never Ctrl+Alt alone because that is AltGr) and saved with `set_hotkeys`, which persists them; backend errors are shown inline.
-- **Capture border:** always on, set by the backend. There is no UI setting.
+- **Capture border:** on by default; Settings has "Show capture border".
 - **`freezePrototype`:** `ui/src/dev/freeze-check.html` (dev only) freezes `Object.prototype` before loading the app, like Tauri does. The browser check found no errors.
 
 ## Preview
@@ -112,6 +112,12 @@ Flow: `list_sources`, record the primary display ~3 s with system audio while th
 ## Screenshots
 
 `node ui/scripts/screenshots.mjs` starts Vite if it is not running, drives headless Edge over CDP (Node's built-in `fetch`/`WebSocket`, profile in `.toolchain/edge-screenshot-profile`) with the mock backend and writes 1600x1000 PNGs of Recorder, Editor, Export sheet and Settings, dark and light, into `assets/screenshots/`. It uses `data-testid`s: `nav-<view>`, `recent-<i>`, `editor-export`, `export-sheet`.
+
+## Crop
+
+- **Where:** Frame tab, "Crop" group: an aspect preset select (Original, 16:9, 1:1, 4:3, 9:16, centred; "Custom" shows when the sliders made another shape), Left/Top/Right/Bottom sliders (percent cut off each edge; the opposite edge stays put, at least 10% of each side remains) and Reset. One pointer drag is one undo step; key presses merge. No drag handles on the preview.
+- **Geometry:** `lib/crop.ts` (presets and insets), `viewRect`/`contentRect` in `lib/render.ts`. `viewRect` is the visible picture the window wraps; `contentRect` is the whole source frame, which extends past it. Normalized coordinates (zoom, annotations, cursor, clicks) map through the whole frame, so cropping never moves them; drawing is clipped to the view, clicks on the preview are clamped to the crop, and a zoom focus outside it is pulled to the edge. The maths match `crates/frostcap-render/src/math.rs` (same numbers tested in both).
+- **With a crop:** default sizes of new annotations and shapes, the click-or-drag threshold, the pick tolerance and blur/pixel block sizes are relative to the visible picture, and new ones stay inside it. Handles outside the crop can still be dragged. Zooms made before cropping keep their centres; run auto-zoom again to refit them.
 
 ## Editor v2 (annotations, speed, webcam effects, images, batch)
 

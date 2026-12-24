@@ -409,6 +409,11 @@ pub struct EditList {
     pub trims: Vec<TrimRange>,
     /// Visual style of the composed output.
     pub style: Style,
+    /// Crop of the screen recording; `None` shows the whole frame. Every other
+    /// normalized coordinate stays relative to the full, uncropped frame.
+    /// (Not `SourceDescriptor::crop`, the region picked before recording.)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crop: Option<CropRect>,
     /// Caption cues (video clock).
     pub captions: Vec<CaptionCue>,
     /// Split points (ms, video clock): clip boundaries inside kept ranges. They
@@ -435,6 +440,8 @@ struct EditListWire {
     #[serde(default)]
     style: Style,
     #[serde(default)]
+    crop: Option<CropRect>,
+    #[serde(default)]
     captions: Vec<CaptionCue>,
     #[serde(default)]
     splits: Vec<u64>,
@@ -460,6 +467,7 @@ impl TryFrom<serde_json::Value> for EditList {
             zoom_segments: w.zoom_segments,
             trims: w.trims,
             style: w.style,
+            crop: w.crop,
             captions: w.captions,
             splits: w.splits,
             speed: w.speed,
@@ -597,6 +605,49 @@ fn legacy_cue(c: &serde_json::Value) -> Option<CaptionCue> {
     })
 }
 
+/// A crop rectangle in fractions of the screen frame (0,0 = top-left).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CropRect {
+    /// Left edge (0..=0.9).
+    pub x: f64,
+    /// Top edge (0..=0.9).
+    pub y: f64,
+    /// Width (0.1..=1; `x + w <= 1`).
+    pub w: f64,
+    /// Height (0.1..=1; `y + h <= 1`).
+    pub h: f64,
+}
+
+impl CropRect {
+    /// The nearest rectangle that is valid: finite, at least
+    /// [`limits::MIN_CROP`] per side and inside the frame.
+    pub fn clamped(self) -> Self {
+        let min = limits::MIN_CROP;
+        let w = clamp_or(self.w, min, 1.0, 1.0);
+        let h = clamp_or(self.h, min, 1.0, 1.0);
+        Self {
+            x: clamp_or(self.x, 0.0, 1.0 - min, 0.0).min(1.0 - w),
+            y: clamp_or(self.y, 0.0, 1.0 - min, 0.0).min(1.0 - h),
+            w,
+            h,
+        }
+    }
+
+    fn validate(&self) -> Result<()> {
+        check_range("crop.x", self.x, 0.0, 0.9)?;
+        check_range("crop.y", self.y, 0.0, 0.9)?;
+        check_range("crop.w", self.w, 0.1, 1.0)?;
+        check_range("crop.h", self.h, 0.1, 1.0)?;
+        // Float sums such as 0.7 + 0.3 may land a hair above 1.
+        let edge = 1.0 + 1e-6;
+        if self.x + self.w > edge || self.y + self.h > edge {
+            return Err(invalid("crop reaches outside the frame"));
+        }
+        Ok(())
+    }
+}
+
 /// A caption cue on the video clock.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -725,6 +776,9 @@ pub struct WebcamStyle {
     pub chroma_key: ChromaKey,
     /// What shows where the camera was keyed out.
     pub background: WebcamBackground,
+    /// Find the person with the on-device model (no green screen); used
+    /// instead of `chroma_key`.
+    pub find_person: bool,
 }
 
 /// Chroma key settings (a colour distance mask, no segmentation).
@@ -772,7 +826,7 @@ pub enum WebcamBackgroundKind {
     Blur,
 }
 
-/// Webcam background replacement (uses the chroma-key mask).
+/// Webcam background replacement (behind the chroma-key or person mask).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WebcamBackground {
@@ -823,6 +877,7 @@ impl Default for WebcamStyle {
             shadow: 0.4,
             chroma_key: ChromaKey::default(),
             background: WebcamBackground::default(),
+            find_person: false,
         }
     }
 }
@@ -1265,6 +1320,8 @@ pub mod limits {
     pub const MAX_BACKGROUND_SIDE: u32 = 16_384;
     /// Max pixels of a background image (bounds the decoded RGBA buffer to 128 MB).
     pub const MAX_BACKGROUND_PIXELS: u64 = 32_000_000;
+    /// Smallest crop side, as a fraction of the frame.
+    pub const MIN_CROP: f64 = 0.1;
     /// Max annotations per project.
     pub const MAX_ANNOTATIONS: usize = 500;
     /// Max annotation text length (characters).
@@ -1458,6 +1515,9 @@ impl Project {
                     limits::MAX_UI_STATE_BYTES
                 )));
             }
+        }
+        if let Some(c) = &e.crop {
+            c.validate()?;
         }
         let s = &e.style;
         check_str("style.background", &s.background)?;
@@ -2361,6 +2421,61 @@ mod tests {
         p
     }
 
+    // ---------------------------------------------------------------------- crop
+
+    fn with_crop(x: f64, y: f64, w: f64, h: f64) -> Project {
+        let mut p = sample();
+        p.edits.crop = Some(CropRect { x, y, w, h });
+        p
+    }
+
+    #[test]
+    fn crop_roundtrips_and_is_absent_from_old_projects() {
+        let p = with_crop(0.1, 0.2, 0.5, 0.6);
+        let v = serde_json::to_value(&p).unwrap();
+        assert_eq!(
+            v["edits"]["crop"],
+            serde_json::json!({"x":0.1,"y":0.2,"w":0.5,"h":0.6})
+        );
+        let back: Project = serde_json::from_value(v).unwrap();
+        assert_eq!(back, p);
+        let old = serde_json::to_value(sample()).unwrap();
+        assert!(old["edits"].get("crop").is_none(), "no crop, no key");
+        let old: Project = serde_json::from_value(old).unwrap();
+        assert_eq!(old.edits.crop, None);
+    }
+
+    #[test]
+    fn crop_ranges_are_validated() {
+        let ok = |x, y, w, h| with_crop(x, y, w, h).validate().is_ok();
+        assert!(ok(0.0, 0.0, 1.0, 1.0));
+        assert!(ok(0.9, 0.9, 0.1, 0.1), "smallest crop in the far corner");
+        assert!(ok(0.7, 0.0, 0.3, 1.0), "float sums like 0.7 + 0.3 pass");
+        assert!(!ok(0.0, 0.0, 0.0999, 1.0), "narrower than the minimum");
+        assert!(!ok(0.0, 0.0, 1.0, 0.0999), "shorter than the minimum");
+        assert!(!ok(-0.1, 0.0, 0.5, 0.5));
+        assert!(!ok(0.0, -0.1, 0.5, 0.5));
+        assert!(!ok(0.0, 0.0, 1.1, 1.0));
+        assert!(!ok(0.6, 0.0, 0.5, 1.0), "past the right edge");
+        assert!(!ok(0.0, 0.6, 1.0, 0.5), "past the bottom edge");
+        assert!(!ok(f64::NAN, 0.0, 0.5, 0.5));
+        assert!(!ok(0.0, 0.0, f64::INFINITY, 0.5));
+    }
+
+    #[test]
+    fn crop_clamping_keeps_the_rectangle_inside_the_frame() {
+        let c = |x, y, w, h| {
+            let c = CropRect { x, y, w, h }.clamped();
+            (c.x, c.y, c.w, c.h)
+        };
+        assert_eq!(c(0.25, 0.25, 0.5, 0.5), (0.25, 0.25, 0.5, 0.5));
+        assert_eq!(c(-1.0, 2.0, 5.0, 0.0), (0.0, 0.9, 1.0, 0.1));
+        assert_eq!(
+            c(f64::NAN, 0.0, f64::NAN, f64::INFINITY),
+            (0.0, 0.0, 1.0, 1.0)
+        );
+    }
+
     #[test]
     fn speed_segments_roundtrip_with_wire_names_and_default_to_empty() {
         let p = with_speed(&[(1000, 2000, 2.0)]);
@@ -2836,6 +2951,15 @@ mod tests {
         many.validate().unwrap();
         assert!(serde_json::from_str::<Annotation>(r#"{"kind":"laser"}"#).is_err());
         assert!(serde_json::from_str::<Annotation>(r##"{"kind":"rect","color":"red"}"##).is_err());
+    }
+
+    #[test]
+    fn finding_the_person_is_off_until_turned_on() {
+        assert!(!WebcamStyle::default().find_person);
+        let v = serde_json::to_value(sample()).unwrap();
+        assert_eq!(v["edits"]["style"]["webcam"]["findPerson"], false);
+        let old: WebcamStyle = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert!(!old.find_person);
     }
 
     #[test]

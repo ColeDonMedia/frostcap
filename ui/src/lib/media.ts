@@ -51,6 +51,8 @@ export class MediaEngine {
     this.video?.addEventListener("error", onErr("screen.mp4"));
     this.video?.addEventListener("loadeddata", () => this.emitFrame());
     this.video?.addEventListener("seeked", () => this.emitFrame());
+    // The webcam seeks on its own schedule; the person finder needs to know when its frame is in.
+    this.webcam?.addEventListener("seeked", () => this.emitFrame());
     this.watchFrames();
   }
 

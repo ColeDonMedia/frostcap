@@ -26,6 +26,10 @@ texts are printed once with the list of packages that ship them.
   `unicode-ident`) only require that the notice is kept; their notices are reproduced in section 6.
 - **caniuse-lite (CC-BY-4.0)** is a transitive *dev* dependency (Vite/Babel -> browserslist). It is
   a build tool data file, is not bundled into `ui/dist` and is not distributed.
+- **Bundled AI model.** `crates/frostcap-render/models/selfie_landscape.fcseg` is Google's MediaPipe Selfie
+  Segmentation (landscape) model, Apache-2.0 (license text in section 6), converted to a Frostcap file format by
+  `scripts/convert-selfie-model.py` with its weights stored at half precision. Source:
+  <https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Landscape>.
 - **Not bundled:** Microsoft Edge WebView2 Runtime, Media Foundation and the H.264/AAC encoders are
   operating-system components used at run time; see [docs/LEGAL.md](docs/LEGAL.md).
 - Licenses are as declared by each package; they were not individually audited.
@@ -40,12 +44,12 @@ texts are printed once with the list of packages that ship them.
 
 ## First-party workspace crates (MIT)
 
-- `frostcap-core` 0.3.2 (MIT) - Frostcap capture, input-metadata, project format and auto-zoom core (no UI).
-- `frostcap-export` 0.3.2 (MIT) - Frostcap export orchestration: raw copy or baked render, cancel, atomic output.
-- `frostcap-mcp` 0.3.2 (MIT) - Frostcap MCP server: lets an MCP client (any AI assistant or agent) record, edit and export through local stdio. No network.
-- `frostcap-project` 0.3.2 (MIT) - Frostcap project.json schema, validation and loading (serde only, no OS code).
-- `frostcap-render` 0.3.2 (MIT) - Frostcap offline export renderer: MF decode -> wgpu (DX12) compositor -> MF H.264/AAC encode, plus GIF.
-- `frostcap` 0.3.2 (MIT) - Frostcap - free screen recorder and editor for Windows
+- `frostcap-core` 0.4.0 (MIT) - Frostcap capture, input-metadata, project format and auto-zoom core (no UI).
+- `frostcap-export` 0.4.0 (MIT) - Frostcap export orchestration: raw copy or baked render, cancel, atomic output.
+- `frostcap-mcp` 0.4.0 (MIT) - Frostcap MCP server: lets an MCP client (any AI assistant or agent) record, edit and export through local stdio. No network.
+- `frostcap-project` 0.4.0 (MIT) - Frostcap project.json schema, validation and loading (serde only, no OS code).
+- `frostcap-render` 0.4.0 (MIT) - Frostcap offline export renderer: MF decode -> wgpu (DX12) compositor -> MF H.264/AAC encode, plus GIF.
+- `frostcap` 0.4.0 (MIT) - Frostcap - free screen recorder and editor for Windows
 - `option-ext` 0.2.0 (MIT) - Frostcap MIT shim providing the OptionExt trait API (contains, map_or2, map_or_else2).
 
 ## 1. Rust crates linked into frostcap.exe

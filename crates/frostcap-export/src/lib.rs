@@ -127,6 +127,11 @@ fn load_render_project(dir: &Path) -> Result<frostcap_render::RenderProject> {
     frostcap_render::RenderProject::from_project(dir, &project).map_err(render_err)
 }
 
+/// The output preset a legacy name stands for, sized for the visible picture.
+fn legacy_output(p: &frostcap_render::RenderProject, legacy: ExportPreset) -> OutputPreset {
+    legacy.to_output(p.view_size(), p.fps)
+}
+
 /// Whether `preset` on this project needs the compositor (false = raw copy).
 pub fn needs_bake(project_path: &Path, preset: ExportPreset) -> Result<bool> {
     if preset.is_baked() {
@@ -207,7 +212,7 @@ fn bake(
     progress: &mut impl FnMut(f64, &str),
 ) -> Result<ExportResult> {
     let project = load_render_project(dir)?;
-    let preset = output.unwrap_or_else(|| legacy.to_output(project.canvas, project.fps));
+    let preset = output.unwrap_or_else(|| legacy_output(&project, legacy));
     let opts = frostcap_render::ExportOptions::default();
     let stats =
         frostcap_render::export_project(&project, &preset, out_path, &opts, cancel, &mut |p, s| {
@@ -444,6 +449,22 @@ mod tests {
         assert!(!out.exists());
         let _ = fs::remove_dir_all(&plain);
         let _ = fs::remove_dir_all(&zoomed);
+    }
+
+    #[test]
+    fn a_crop_alone_bakes_a_raw_export_at_the_cropped_size() {
+        let dir = project_dir(
+            "cropped",
+            serde_json::json!({"zoomSegments": [], "trims": [],
+                "crop": {"x": 0.25, "y": 0.0, "w": 0.5, "h": 0.5}}),
+        );
+        assert!(needs_bake(&dir, ExportPreset::Raw).unwrap());
+        let p = load_render_project(&dir).unwrap();
+        let raw = legacy_output(&p, ExportPreset::Raw);
+        assert_eq!((raw.width, raw.height), (1280, 720));
+        let fixed = legacy_output(&p, ExportPreset::Mp4_4k);
+        assert_eq!((fixed.width, fixed.height), (3840, 2160));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

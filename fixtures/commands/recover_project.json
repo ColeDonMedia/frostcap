@@ -24,6 +24,12 @@
           "text": "Save with Ctrl + S"
         }
       ],
+      "crop": {
+        "h": 0.9,
+        "w": 0.8,
+        "x": 0.1,
+        "y": 0.05
+      },
       "speed": [],
       "splits": [
         1500
@@ -78,6 +84,7 @@
           },
           "contrast": 1.0,
           "enabled": true,
+          "findPerson": false,
           "margin": 0.025925925925925925,
           "mirror": false,
           "position": "top-right",

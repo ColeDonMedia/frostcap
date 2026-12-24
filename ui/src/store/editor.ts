@@ -1,10 +1,11 @@
 import { create } from "zustand";
-import type { Annotation, AnnotationKind, Clip, Project, ProjectStyle, SpeedSegment, ZoomSegment, CaptionCue } from "../types";
+import type { Annotation, AnnotationKind, ShapeDraft, Clip, Project, ProjectStyle, SpeedSegment, ZoomSegment, CaptionCue } from "../types";
 import { backend, toBackendError } from "../backend";
 import { t } from "../i18n";
 import { useApp } from "./app";
 import { clamp, uid } from "../lib/format";
 import { duplicateAnnotation, newAnnotation } from "../lib/annotations";
+import { TEXT_SHAPES, shapeSpec } from "../lib/shapes";
 import { addSpeedSegment, outputLength, outputTime, resizeSpeed } from "../lib/speed";
 import { LIMITS } from "../backend";
 import { removeRanges, type CutRange } from "../lib/cuts";
@@ -34,6 +35,8 @@ interface EditorState {
   tool: AnnotationKind | null;
   /** Webcam chroma-key eyedropper: the next click on the webcam bubble in the preview samples the key colour. */
   eyedropper: boolean;
+  /** The person finder gave up; the preview is showing the real background. */
+  personFailed: boolean;
   /** "Suggest cuts" results: shown on the timeline, never applied until accepted. */
   proposals: CutRange[] | null;
   /** Annotation whose text is being edited inline on the preview. */
@@ -80,6 +83,11 @@ interface EditorState {
   setCaptions: (cues: CaptionCue[]) => void;
   /** Adds an annotation at the playhead from a drag between two content points (0..1); null at the limit. */
   addAnnotation: (kind: AnnotationKind, p1: { x: number; y: number }, p2: { x: number; y: number }) => string | null;
+  /** Waiting for a drag on the preview that places this shape. */
+  shapeDraft: ShapeDraft | null;
+  setShapeDraft: (d: ShapeDraft | null) => void;
+  /** Adds a ready-made or animated shape as one history step; without points it is centred. */
+  addShape: (d: ShapeDraft, p1?: { x: number; y: number }, p2?: { x: number; y: number }) => Promise<void>;
   updateAnnotation: (id: string, patch: Partial<Annotation>, opts?: { history?: boolean; coalesce?: string }) => void;
   duplicateSelection: () => void;
   addSpeedAtPlayhead: (speed?: number) => boolean;
@@ -119,7 +127,9 @@ export const useEditor = create<EditorState>((set, get) => ({
   playing: false,
   selection: null,
   tool: null,
+  shapeDraft: null,
   eyedropper: false,
+  personFailed: false,
   proposals: null,
   textEdit: null,
   snap: true,
@@ -142,6 +152,7 @@ export const useEditor = create<EditorState>((set, get) => ({
         future: [],
         dirty: false,
         selection: null,
+        shapeDraft: null,
       });
     } catch (e) {
       const be = toBackendError(e);
@@ -251,10 +262,15 @@ export const useEditor = create<EditorState>((set, get) => ({
     set({ selection });
   },
   setTool(tool) {
-    set({ tool, eyedropper: false });
+    set({ tool, shapeDraft: null, eyedropper: false });
+  },
+  setShapeDraft(shapeDraft) {
+    // Ask for missing text before arming, not after the drag.
+    if (shapeDraft && !get().shapeDraft && TEXT_SHAPES.includes(shapeDraft.shape) && !shapeDraft.text.trim()) return void useApp.getState().showToast(t("ann.shapeNeedsText"), "error");
+    set({ shapeDraft, ...(shapeDraft ? { tool: null, eyedropper: false } : {}) });
   },
   setEyedropper(eyedropper) {
-    set({ eyedropper, ...(eyedropper ? { tool: null } : {}) });
+    set({ eyedropper, ...(eyedropper ? { tool: null, shapeDraft: null } : {}) });
   },
   setTextEdit(textEdit) {
     set({ textEdit });
@@ -370,10 +386,37 @@ export const useEditor = create<EditorState>((set, get) => ({
     if (!project || project.annotations.length >= LIMITS.maxAnnotations) return null;
     const start = Math.round(playhead);
     const end = Math.min(project.media.durationMs, start + 3000);
-    const a = newAnnotation(kind, uid("ann"), start, Math.max(end, start + 500), p1, p2);
+    const a = newAnnotation(kind, uid("ann"), start, Math.max(end, start + 500), p1, p2, {}, project.crop);
     get().apply((p) => ({ ...p, annotations: [...p.annotations, a] }));
     set({ selection: { kind: "annotation", id: a.id }, tool: null });
     return a.id;
+  },
+
+  async addShape(draft, p1, p2) {
+    const { project, playhead, path } = get();
+    if (!project) return;
+    set({ shapeDraft: null });
+    const toast = useApp.getState().showToast;
+    if (TEXT_SHAPES.includes(draft.shape) && !draft.text.trim()) return void toast(t("ann.shapeNeedsText"), "error");
+    const spec = shapeSpec(draft.shape, draft.motion, draft.text, playhead, project.media.durationMs, { p1, p2, crop: project.crop, aspect: project.media.width / project.media.height });
+    try {
+      // Ids are ours: the backend numbers from the project it was sent, which may be stale by now.
+      const added = (await backend.addShape(project, spec)).map((a) => ({ ...a, id: uid("ann") }));
+      const now = get();
+      if (now.path !== path || !now.project) return;
+      if (now.project.annotations.length + added.length > LIMITS.maxAnnotations) return void toast(t("ann.limit"), "error");
+      now.apply((p) => ({ ...p, annotations: [...p.annotations, ...added] }));
+      // Stop on the finished shape: at its first instant it is still fading or growing in.
+      // A pulse or blink never finishes, so stay on its first part.
+      const last = draft.shape === "pulse" || draft.motion === "blink" ? added[0] : added.at(-1);
+      if (last) {
+        get().setPlayhead(Math.min(last.end - 1, last.start + last.fadeMs));
+        set({ selection: { kind: "annotation", id: last.id } });
+      }
+      get().notifyUndoable(t("ann.shapeAdded"));
+    } catch (e) {
+      toast(t("ann.addFailed", { reason: toBackendError(e).message }), "error");
+    }
   },
 
   updateAnnotation(id, patch, opts) {

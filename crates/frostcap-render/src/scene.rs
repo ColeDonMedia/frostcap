@@ -44,6 +44,8 @@ pub struct Webcam {
     pub mirror: bool,
     /// brightness, contrast, saturation, shadow strength.
     pub fx: [f64; 4],
+    /// The mask comes from the person model.
+    pub person: bool,
     /// Chroma key.
     pub key: Option<crate::model::Key>,
     /// Replacement kind: 0 none, 1 colour, 2 gradient, 3 image, 4 blur.
@@ -123,8 +125,12 @@ pub struct Scene {
     pub frame: Frame,
     /// Style unit after zoom (unit * s).
     pub unit_s: f64,
-    /// Video rect after zoom.
+    /// The full source frame after zoom; with a crop it extends past `view`.
     pub video: RectF,
+    /// The visible picture after zoom (equals `video` without a crop).
+    pub view: RectF,
+    /// Whether the source is cropped: cursor and ripples are clipped to `view`.
+    pub cropped: bool,
     /// Mip level for sampling the video texture.
     pub video_lod: f64,
     /// Ripples (x, y, radius, k).
@@ -239,27 +245,31 @@ pub fn build(p: &RenderProject, w: f64, h: f64, t: f64, has_webcam: bool) -> Sce
         let sz = st.webcam_size * h;
         let m = st.webcam_margin * h;
         let (left, top) = st.webcam_corner;
+        // A person with nothing behind them stands alone: no bubble.
+        let cutout = st.webcam_person && st.webcam_bg == crate::model::WebcamBg::None;
+        let bubble = |v: f64| if cutout { 0.0 } else { v };
         Webcam {
+            person: st.webcam_person,
             rect: RectF {
                 x: if left { m } else { w - m - sz },
                 y: if top { m } else { h - m - sz },
                 w: sz,
                 h: sz,
             },
-            radius: match st.webcam_shape {
+            radius: bubble(match st.webcam_shape {
                 WebcamShape::Circle => sz / 2.0,
                 WebcamShape::Rounded => sz * 0.22,
                 WebcamShape::Square => 6.0 * unit,
-            },
+            }),
             shadow_sigma: 12.0 * unit,
-            border: st.webcam_border_width * unit,
+            border: bubble(st.webcam_border_width * unit),
             border_color: st.webcam_border_color,
             mirror: st.webcam_mirror,
             fx: [
                 st.webcam_brightness,
                 st.webcam_contrast,
                 st.webcam_saturation,
-                st.webcam_shadow,
+                bubble(st.webcam_shadow),
             ],
             key: st.webcam_key,
             bg_kind: match &st.webcam_bg {
@@ -357,6 +367,8 @@ pub fn build(p: &RenderProject, w: f64, h: f64, t: f64, has_webcam: bool) -> Sce
         frame: st.frame,
         unit_s: unit * xf.s,
         video,
+        view: xf.rect(lay.view),
+        cropped: p.crop.is_some(),
         video_lod: ratio.log2().max(0.0),
         ripples,
         ripple_lw: 3.0 * unit * xf.s,
@@ -434,6 +446,21 @@ mod tests {
         assert!(build(&p, 1280.0, 720.0, 2000.0, false).keys.is_none());
         p.cursor_baked = true;
         assert!(build(&p, 1280.0, 720.0, 500.0, false).cursors.is_empty());
+    }
+
+    #[test]
+    fn a_person_cutout_has_no_bubble_around_it() {
+        let mut p = RenderProject::empty_for_tests();
+        p.style.webcam_enabled = true;
+        p.style.webcam_border_width = 6.0;
+        p.style.webcam_person = true;
+        let w = build(&p, 1920.0, 1080.0, 0.0, true).webcam.unwrap();
+        assert!(w.person);
+        assert_eq!((w.radius, w.border, w.fx[3]), (0.0, 0.0, 0.0), "cutout");
+        // With a background behind the person the bubble is back.
+        p.style.webcam_bg = crate::model::WebcamBg::Color([0.0, 0.0, 1.0, 1.0]);
+        let w = build(&p, 1920.0, 1080.0, 0.0, true).webcam.unwrap();
+        assert!(w.radius > 0.0 && w.border > 0.0 && w.fx[3] > 0.0);
     }
 
     #[test]
@@ -612,6 +639,46 @@ mod tests {
             "index into RenderProject::annotations"
         );
         assert_eq!(s.annotations[0].kind, AnnKind::Text);
+    }
+
+    #[test]
+    fn crop_keeps_coordinates_on_the_full_frame() {
+        let mut p = RenderProject::empty_for_tests();
+        let plain = build(&p, 1920.0, 1080.0, 100.0, false);
+        assert_eq!(plain.view, plain.video);
+        assert!(!plain.cropped);
+        p.crop = Some(frostcap_project::CropRect {
+            x: 0.25,
+            y: 0.1,
+            w: 0.5,
+            h: 0.6,
+        });
+        p.cursor = vec![(0.0, 0.5, 0.4)];
+        let mut a = ann(AnnKind::Rect, 0.0, 1000.0);
+        (a.x, a.y, a.w, a.h) = (0.25, 0.1, 0.5, 0.6);
+        p.annotations = vec![a];
+        let s = build(&p, 1920.0, 1080.0, 100.0, false);
+        assert!(s.cropped);
+        let v = s.view;
+        // The window hugs the visible picture; the full frame extends past it.
+        assert!((s.window.w - v.w).abs() < 1e-9);
+        assert!((s.video.x - (v.x - 0.5 * v.w)).abs() < 1e-9);
+        assert!((s.video.w - 2.0 * v.w).abs() < 1e-9);
+        // An annotation over the cropped region frames exactly the view.
+        let g = s.annotations[0].geom;
+        for (got, want) in g.iter().zip([v.x, v.y, v.x1(), v.y1()]) {
+            assert!((got - want).abs() < 1e-9, "{g:?} vs {v:?}");
+        }
+        // The source point in the middle of the crop lands mid-view.
+        let c = s.cursors.last().unwrap();
+        assert!((c[0] - (v.x + v.w / 2.0)).abs() < 1e-9);
+        assert!((c[1] - (v.y + v.h / 2.0)).abs() < 1e-9);
+        // The bubble does not move with the crop.
+        p.style.webcam_enabled = true;
+        let cam = |p: &RenderProject| build(p, 1920.0, 1080.0, 0.0, true).webcam.unwrap().rect;
+        let mut uncropped = p.clone();
+        uncropped.crop = None;
+        assert_eq!(cam(&p), cam(&uncropped));
     }
 
     #[test]

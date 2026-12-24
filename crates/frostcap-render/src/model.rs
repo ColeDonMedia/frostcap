@@ -12,7 +12,7 @@
 
 use std::path::{Path, PathBuf};
 
-use frostcap_project::Project;
+use frostcap_project::{CropRect, Project};
 
 use crate::error::{RenderError, Result};
 
@@ -338,6 +338,8 @@ pub struct Style {
     pub webcam_key: Option<Key>,
     /// Keyed-out replacement.
     pub webcam_bg: WebcamBg,
+    /// The person model supplies the mask (`webcam_key` is then `None`).
+    pub webcam_person: bool,
     /// Webcam border colour (sRGB 0..1 RGBA).
     pub webcam_border_color: [f64; 4],
     /// Audio processing.
@@ -384,6 +386,7 @@ impl Default for Style {
             webcam_shadow: 0.4,
             webcam_key: None,
             webcam_bg: WebcamBg::None,
+            webcam_person: false,
             audio: AudioStyle::OFF,
             captions_enabled: true,
             caption_font: 40.0,
@@ -394,6 +397,14 @@ impl Default for Style {
     }
 }
 
+/// The uncropped source frame.
+const FULL_FRAME: CropRect = CropRect {
+    x: 0.0,
+    y: 0.0,
+    w: 1.0,
+    h: 1.0,
+};
+
 /// Everything the renderer needs from a project.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderProject {
@@ -401,6 +412,9 @@ pub struct RenderProject {
     pub dir: PathBuf,
     /// Source pixel size.
     pub canvas: (u32, u32),
+    /// Crop of the source frame; `None` = the whole frame. All normalized
+    /// coordinates stay relative to the full frame.
+    pub crop: Option<CropRect>,
     /// Capture fps.
     pub fps: u32,
     /// Source duration (ms).
@@ -613,7 +627,8 @@ fn style_from(s: &frostcap_project::Style, dir: &Path) -> Style {
             f64::from(c.0[2]) / 255.0,
         ]
     };
-    st.webcam_key = w.chroma_key.enabled.then(|| Key {
+    st.webcam_person = w.find_person;
+    st.webcam_key = (w.chroma_key.enabled && !w.find_person).then(|| Key {
         color: rgb(w.chroma_key.color),
         similarity: w.chroma_key.similarity.clamp(0.0, 1.0),
         smoothness: w.chroma_key.smoothness.clamp(0.0, 1.0),
@@ -825,6 +840,11 @@ impl RenderProject {
         Ok(Self {
             dir: dir.to_path_buf(),
             canvas: (cw, ch),
+            crop: p
+                .edits
+                .crop
+                .map(CropRect::clamped)
+                .filter(|c| *c != FULL_FRAME),
             fps: p.fps.clamp(1, 240),
             duration_ms,
             screen: dir.join(&m.screen),
@@ -889,7 +909,26 @@ impl RenderProject {
         !self.zooms.is_empty()
             || !self.annotations.is_empty()
             || !identity
+            || self.crop.is_some()
             || (self.style.captions_enabled && !self.captions.is_empty())
+    }
+
+    /// The visible part of the source frame (fractions).
+    pub fn view(&self) -> CropRect {
+        self.crop.unwrap_or(FULL_FRAME)
+    }
+
+    /// Pixel size of the visible (cropped) picture: what export sizes and
+    /// "source" aspects derive from.
+    pub fn view_size(&self) -> (u32, u32) {
+        let c = self.view();
+        let px = |full: u32, part: f64| ((f64::from(full) * part).round() as u32).max(2);
+        (px(self.canvas.0, c.w), px(self.canvas.1, c.h))
+    }
+
+    /// `preset` resolved against the visible picture.
+    pub fn resolve(&self, preset: &crate::ExportPreset) -> crate::Resolved {
+        preset.resolve(self.view_size())
     }
 
     /// Whether a re-rendered cursor is drawn.
@@ -902,6 +941,7 @@ impl RenderProject {
         Self {
             dir: PathBuf::new(),
             canvas: (1920, 1080),
+            crop: None,
             fps: 60,
             duration_ms: 3000.0,
             screen: PathBuf::from("screen.mp4"),
@@ -1118,6 +1158,58 @@ mod tests {
         assert!(p.draws_cursor());
         assert!(!p.has_timeline_edits());
         assert_eq!(p.output_ms(), 10000.0);
+    }
+
+    #[test]
+    fn source_aspect_export_sizes_follow_the_crop() {
+        let preset = crate::ExportPreset {
+            aspect: crate::Aspect::Source,
+            width: 0,
+            height: 0,
+            fps: 30,
+            format: crate::OutputFormat::Mp4,
+        };
+        let mut v = core_project();
+        let r = model(&v).resolve(&preset);
+        assert_eq!((r.width, r.height), (2000, 1000));
+        v.edits.crop = Some(CropRect {
+            x: 0.25,
+            y: 0.0,
+            w: 0.5,
+            h: 1.0,
+        });
+        let r = model(&v).resolve(&preset);
+        assert_eq!((r.width, r.height), (1000, 1000));
+    }
+
+    #[test]
+    fn crop_reaches_the_render_model_and_sizes_the_source() {
+        let mut v = core_project();
+        v.edits.zoom_segments.clear();
+        v.edits.trims.clear();
+        assert_eq!(model(&v).crop, None);
+        assert_eq!(model(&v).view_size(), (2000, 1000));
+        v.edits.crop = Some(CropRect {
+            x: 0.25,
+            y: 0.1,
+            w: 0.5,
+            h: 0.333,
+        });
+        let p = model(&v);
+        assert_eq!(p.crop, v.edits.crop);
+        assert_eq!(p.view_size(), (1000, 333));
+        // A crop alone is an edit: the raw file must not be copied as-is.
+        assert!(p.has_timeline_edits());
+        // The full frame is the same as no crop.
+        v.edits.crop = Some(CropRect {
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+        });
+        let p = model(&v);
+        assert_eq!(p.crop, None);
+        assert!(!p.has_timeline_edits());
     }
 
     #[test]
@@ -1694,6 +1786,22 @@ mod tests {
         p.edits.style.webcam.background.kind = WebcamBackgroundKind::Blur;
         p.edits.style.webcam.background.blur = 0.8;
         assert_eq!(model(&p).style.webcam_bg, WebcamBg::Blur(0.8));
+    }
+
+    #[test]
+    fn finding_the_person_reaches_the_model_and_replaces_the_green_screen() {
+        use frostcap_project::WebcamBackgroundKind;
+        let mut p = core_project();
+        assert!(!model(&p).style.webcam_person, "off by default");
+        let w = &mut p.edits.style.webcam;
+        w.find_person = true;
+        w.chroma_key.enabled = true;
+        w.background.kind = WebcamBackgroundKind::Blur;
+        w.background.blur = 0.4;
+        let s = model(&p).style;
+        assert!(s.webcam_person);
+        assert!(s.webcam_key.is_none(), "one mask only");
+        assert_eq!(s.webcam_bg, WebcamBg::Blur(0.4));
     }
 
     #[test]

@@ -32,7 +32,7 @@ function unify(actual: unknown, expected: unknown): unknown {
 }
 
 // Fields Rust omits when None (skip_serializing_if) or that the demo legitimately varies.
-const OPTIONAL = new Set([".sources[].thumbnail", ".media.webcam", ".media.webcamVideo", ".media.micAudio", ".media.systemAudio", ".edits.ui", ".output", ".pauses", "[].interrupted"]);
+const OPTIONAL = new Set([".sources[].thumbnail", ".media.webcam", ".media.webcamVideo", ".media.micAudio", ".media.systemAudio", ".edits.ui", ".edits.crop", ".output", ".pauses", "[].interrupted"]);
 
 describe("mock responses have the Rust shapes", () => {
   const cmds = readdirSync(join(dir, "commands")).map((f) => f.replace(/\.json$/, ""));

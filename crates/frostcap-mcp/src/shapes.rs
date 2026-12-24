@@ -6,6 +6,7 @@
 
 use crate::edits::check_range;
 use frostcap_project::{Annotation, AnnotationKind as K, Project, Rgba, limits};
+use serde::Deserialize;
 
 /// The renderer draws at most this many annotations in one frame.
 const MAX_AT_ONCE: usize = 8;
@@ -18,7 +19,8 @@ const SNOW: [u8; 4] = [0xfc, 0xfd, 0xfc, 255];
 
 /// What the client asks for: a shape over the screen between two times. Geometry is
 /// 0..1 across the screen content. Every optional field keeps the editor default.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct AnnotationSpec {
     pub kind: String,
     pub start_ms: u64,

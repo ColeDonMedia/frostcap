@@ -8,13 +8,13 @@
 
 pub use frostcap_project::Error as ProjectError;
 pub use frostcap_project::{
-    AudioStyle, AudioTrack, ButtonState, CaptionCue, CaptionPosition, CaptionStyle, ClickEvent,
-    Corner, CursorSample, CursorStyle, Easing, EditList, FocusChange, KeyEvent, META_FILE,
-    MIC_AUDIO_FILE, MediaFiles, Modifiers, MouseButton, NormPoint, PROJECT_EXT, PROJECT_FILE,
-    PROJECT_VERSION, PauseGap, Project, ProjectMeta, ProjectStatus, Rect, SCREEN_FILE,
-    SYSTEM_AUDIO_FILE, SegmentOrigin, Size, SourceDescriptor, SourceKind, Style, Tracks, TrimRange,
-    VideoTrack, WEBCAM_FILE, WebcamShape, WebcamStyle, WindowFrame, ZoomSegment, limits,
-    project_dir_of, read_meta,
+    Annotation, AudioStyle, AudioTrack, ButtonState, CaptionCue, CaptionPosition, CaptionStyle,
+    ClickEvent, Corner, CropRect, CursorSample, CursorStyle, Easing, EditList, FocusChange,
+    KeyEvent, META_FILE, MIC_AUDIO_FILE, MediaFiles, Modifiers, MouseButton, NormPoint,
+    PROJECT_EXT, PROJECT_FILE, PROJECT_VERSION, PauseGap, Project, ProjectMeta, ProjectStatus,
+    Rect, SCREEN_FILE, SYSTEM_AUDIO_FILE, SegmentOrigin, Size, SourceDescriptor, SourceKind, Style,
+    Tracks, TrimRange, VideoTrack, WEBCAM_FILE, WebcamShape, WebcamStyle, WindowFrame, ZoomSegment,
+    limits, project_dir_of, read_meta,
 };
 pub use frostcap_project::{BackgroundImage, background_path};
 pub use frostcap_project::{import_background, import_background_file};
@@ -125,6 +125,13 @@ pub mod samples {
         });
         p.edits.zoom_segments =
             crate::autozoom::generate_for_project(&p, crate::autozoom::ZoomPreset::Balanced);
+        // Cropped after the zooms were made (the sample's one click lies outside it).
+        p.edits.crop = Some(CropRect {
+            x: 0.1,
+            y: 0.05,
+            w: 0.8,
+            h: 0.9,
+        });
         p
     }
 }

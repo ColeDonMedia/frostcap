@@ -124,6 +124,8 @@ jobs:
           if (-not $setup) { throw "NSIS installer not found" }
           Copy-Item $setup.FullName (Join-Path $out "Frostcap_${v}_x64-setup.exe")
           Copy-Item target/release/frostcap.exe (Join-Path $out "Frostcap_${v}_x64-portable.exe")
+          # Licence texts must reach people who only download the portable exe.
+          Copy-Item THIRD_PARTY_LICENSES.md $out
           Push-Location $out
           # LF line endings so `sha256sum --check` (publish job, Linux) accepts the file.
           $lines = Get-ChildItem *.exe | Sort-Object Name | ForEach-Object {
@@ -202,6 +204,7 @@ jobs:
             dist/Frostcap_${{ needs.build.outputs.version }}_x64-setup.exe
             dist/Frostcap_${{ needs.build.outputs.version }}_x64-portable.exe
             dist/SHA256SUMS.txt
+            dist/THIRD_PARTY_LICENSES.md
           body: |
             Unsigned build: Windows SmartScreen may warn on first run. Verify the
             download against SHA256SUMS.txt and, optionally, the build provenance with

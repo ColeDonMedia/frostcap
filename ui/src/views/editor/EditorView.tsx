@@ -180,6 +180,7 @@ export default function EditorView({ path }: { path: string }) {
         case "Escape":
           st.select(null);
           st.setTool(null);
+          st.setShapeDraft(null);
           break;
       }
     };

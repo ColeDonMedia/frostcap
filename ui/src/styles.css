@@ -761,6 +761,15 @@ html[data-idle] .spinner {
 .switch:focus-visible {
   border-radius: 999px;
 }
+.range:disabled,
+.colorfield input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 
 /* range slider */
 .range {
@@ -2622,4 +2631,10 @@ html[data-idle] .spinner {
   gap: 4px;
   flex: none;
   white-space: nowrap;
+}
+
+.btn[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--accent-line);
 }

@@ -6,6 +6,7 @@
 import type { Annotation, WebcamStyle } from "../types";
 import { annotationAlpha, visibleAnnotations } from "./annotations";
 import { chromaKeyPixels } from "./chroma";
+import { applyPersonMask } from "./personMask";
 import { parseBackground } from "../backend";
 import { wrapCaption } from "./render";
 
@@ -43,9 +44,11 @@ const size = (src: CanvasImageSource) => {
  * Draws the annotations active at `t` (at most 8). `unit` = output height / 1080; `zoom` = the current zoom
  * scale already applied to `ctx`, divided out so strokes keep their size. Returns how many were drawn.
  */
-export function drawAnnotations(ctx: CanvasRenderingContext2D, list: Annotation[], t: number, c: Content, unit: number, zoom: number, src: CanvasImageSource): number {
+export function drawAnnotations(ctx: CanvasRenderingContext2D, list: Annotation[], t: number, c: Content, unit: number, zoom: number, src: CanvasImageSource, view: Content = c): number {
   const vis = visibleAnnotations(list, t);
   const px = unit / zoom;
+  // How much a crop enlarges the picture: blur and pixel blocks grow with it, so they hide as much.
+  const magnification = Math.min(c.w / view.w, c.h / view.h);
   for (const a of vis) {
     const alpha = annotationAlpha(a, t);
     if (alpha <= 0) continue;
@@ -90,15 +93,12 @@ export function drawAnnotations(ctx: CanvasRenderingContext2D, list: Annotation[
       case "rect":
       case "ellipse":
         path(ctx, a.kind, x, y, w, h, a.cornerRadius * px);
-        if (a.fill) {
-          ctx.globalAlpha = alpha * 0.35;
-          ctx.fill();
-          ctx.globalAlpha = alpha;
-        }
-        ctx.stroke();
+        if (a.fill) ctx.fill();
+        else ctx.stroke();
         break;
       case "highlight":
         path(ctx, "rect", x, y, w, h, a.cornerRadius * px);
+        ctx.globalAlpha = alpha * 0.4; // the export shader's highlight strength
         ctx.fill();
         break;
       case "spotlight": {
@@ -119,15 +119,16 @@ export function drawAnnotations(ctx: CanvasRenderingContext2D, list: Annotation[
         ctx.beginPath();
         ctx.rect(x, y, w, h);
         ctx.clip();
-        const radius = Math.max(0.5, a.strength * 30 * px);
+        const radius = Math.max(0.5, a.strength * 30 * px * magnification);
         ctx.filter = `blur(${radius}px)`;
         {
           // Blur only the annotated box (plus a margin so its edges blur correctly), not the whole content rect.
           const pad = radius * 3;
-          const rx = Math.max(c.x, x - pad);
-          const ry = Math.max(c.y, y - pad);
-          const rw = Math.min(c.x + c.w, x + w + pad) - rx;
-          const rh = Math.min(c.y + c.h, y + h + pad) - ry;
+          // Never sample outside the crop: cropped-away pixels must not bleed in.
+          const rx = Math.max(view.x, x - pad);
+          const ry = Math.max(view.y, y - pad);
+          const rw = Math.min(view.x + view.w, x + w + pad) - rx;
+          const rh = Math.min(view.y + view.h, y + h + pad) - ry;
           if (rw > 0 && rh > 0) {
             const { w: sw, h: sh } = size(src);
             const kx = sw / c.w;
@@ -137,16 +138,17 @@ export function drawAnnotations(ctx: CanvasRenderingContext2D, list: Annotation[
         }
         break;
       case "pixelate": {
-        const block = Math.max(2, a.strength * 40 * px);
-        const sw = Math.max(1, Math.round(c.w / block));
-        const sh = Math.max(1, Math.round(c.h / block));
+        const block = Math.max(2, a.strength * 40 * px * magnification);
+        const sw = Math.max(1, Math.round(view.w / block));
+        const sh = Math.max(1, Math.round(view.h / block));
         const small = scratchCanvas(sw, sh);
-        small.getContext("2d")?.drawImage(src, 0, 0, sw, sh);
+        const { w: fw, h: fh } = size(src);
+        small.getContext("2d")?.drawImage(src, ((view.x - c.x) / c.w) * fw, ((view.y - c.y) / c.h) * fh, (view.w / c.w) * fw, (view.h / c.h) * fh, 0, 0, sw, sh);
         ctx.beginPath();
         ctx.rect(x, y, w, h);
         ctx.clip();
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(small, c.x, c.y, c.w, c.h);
+        ctx.drawImage(small, view.x, view.y, view.w, view.h);
         break;
       }
       case "text": {
@@ -178,8 +180,10 @@ export function webcamRect(W: number, H: number, w: Pick<WebcamStyle, "size" | "
   return { x: left ? m : W - m - size, y: top ? m : H - m - size, size };
 }
 
-/** Cover-fit the camera frame into an n x n scratch canvas, optionally chroma-keyed. */
-function camToScratch(cam: CanvasImageSource, n: number, key?: WebcamStyle["chromaKey"]): HTMLCanvasElement {
+let personScratch: HTMLCanvasElement | null = null;
+
+/** Cover-fit the camera frame into an n x n scratch canvas, optionally chroma-keyed or cut to the person. */
+function camToScratch(cam: CanvasImageSource, n: number, key?: WebcamStyle["chromaKey"], person?: CanvasImageSource | null): HTMLCanvasElement {
   const cv = scratchCanvas(n, n);
   const c2 = cv.getContext("2d", { willReadFrequently: true })!;
   const { w, h } = size(cam);
@@ -189,6 +193,16 @@ function camToScratch(cam: CanvasImageSource, n: number, key?: WebcamStyle["chro
   if (key?.enabled) {
     const img = c2.getImageData(0, 0, n, n);
     chromaKeyPixels(img.data, key);
+    c2.putImageData(img, 0, 0);
+  }
+  if (person) {
+    // The mask covers the whole camera frame, so it goes through the camera's cover-fit.
+    personScratch ??= document.createElement("canvas");
+    personScratch.width = personScratch.height = n;
+    const m = personScratch.getContext("2d", { willReadFrequently: true })!;
+    m.drawImage(person, (n - w * k) / 2, (n - h * k) / 2, w * k, h * k);
+    const img = c2.getImageData(0, 0, n, n);
+    applyPersonMask(img.data, m.getImageData(0, 0, n, n).data);
     c2.putImageData(img, 0, 0);
   }
   return cv;
@@ -211,6 +225,8 @@ export function sampleWebcam(cam: CanvasImageSource, u: number, v: number, mirro
 export interface WebcamImages {
   /** webcam.background.image, loaded */
   background?: CanvasImageSource | null;
+  /** the person finder's mask of the current camera frame, null until the first one */
+  person?: CanvasImageSource | null;
 }
 
 function coverDraw(ctx: CanvasRenderingContext2D, img: CanvasImageSource, x: number, y: number, s: number) {
@@ -219,17 +235,22 @@ function coverDraw(ctx: CanvasRenderingContext2D, img: CanvasImageSource, x: num
   ctx.drawImage(img, x + (s - w * k) / 2, y + (s - h * k) / 2, w * k, h * k);
 }
 
-/** The webcam bubble with border, shadow, colour adjustments, mirror, chroma key and background replacement. */
+/** The webcam bubble with border, shadow, colour adjustments, mirror, chroma key or person finder, and background replacement. */
 export function drawWebcam(ctx: CanvasRenderingContext2D, W: number, H: number, wc: WebcamStyle, cam: CanvasImageSource | null | undefined, images: WebcamImages = {}) {
   const unit = H / 1080;
   const { x: wx, y: wy, size: sz } = webcamRect(W, H, wc);
+  const person = wc.findPerson && cam ? images.person : null;
+  // A person with nothing behind them stands alone: no bubble (scene.rs does the same).
+  const { kind, image } = wc.background;
+  const cutout = !!person && (kind === "none" || (kind === "image" && !image));
   const bubble = () => {
     ctx.beginPath();
-    if (wc.shape === "circle") ctx.arc(wx + sz / 2, wy + sz / 2, sz / 2, 0, Math.PI * 2);
+    if (cutout) ctx.rect(wx, wy, sz, sz);
+    else if (wc.shape === "circle") ctx.arc(wx + sz / 2, wy + sz / 2, sz / 2, 0, Math.PI * 2);
     else ctx.roundRect(wx, wy, sz, sz, wc.shape === "rounded" ? sz * 0.22 : 6 * unit);
   };
   ctx.save();
-  if (wc.shadow > 0) {
+  if (wc.shadow > 0 && !cutout) {
     ctx.shadowColor = `rgba(0,0,0,${Math.min(1, wc.shadow)})`;
     ctx.shadowBlur = 24 * unit;
   }
@@ -238,13 +259,19 @@ export function drawWebcam(ctx: CanvasRenderingContext2D, W: number, H: number, 
   wg.addColorStop(0, "#3b4a6b");
   wg.addColorStop(1, "#1b2236");
   ctx.fillStyle = wg;
-  ctx.fill();
+  if (!cutout) ctx.fill();
   ctx.shadowColor = "transparent";
   ctx.clip();
 
-  const keyed = wc.chromaKey.enabled && !!cam;
-  if (keyed) {
-    // What shows where the camera was keyed out.
+  // The person finder replaces the green screen (one mask only).
+  const keyed = !wc.findPerson && wc.chromaKey.enabled && !!cam;
+  const mirrorX = () => {
+    ctx.translate(wx + sz / 2, 0);
+    ctx.scale(-1, 1);
+    ctx.translate(-(wx + sz / 2), 0);
+  };
+  if (keyed || person) {
+    // What shows where the camera was cut away.
     const bg = wc.background;
     if (bg.kind === "color") {
       ctx.fillStyle = bg.color;
@@ -262,21 +289,20 @@ export function drawWebcam(ctx: CanvasRenderingContext2D, W: number, H: number, 
     } else if (bg.kind === "image" && images.background) {
       coverDraw(ctx, images.background, wx, wy, sz);
     } else if (bg.kind === "blur" && cam) {
-      ctx.filter = `blur(${Math.max(1, bg.blur * 24 * unit)}px) saturate(0.6)`;
+      ctx.save();
+      if (wc.mirror) mirrorX();
+      // Grey behind a green screen so no green shows; a room behind a person keeps its colour.
+      ctx.filter = `blur(${Math.max(1, bg.blur * 24 * unit)}px)${person ? "" : " saturate(0.6)"}`;
       coverDraw(ctx, camToScratch(cam, 96), wx, wy, sz);
-      ctx.filter = "none";
+      ctx.restore();
     }
   }
 
   ctx.save();
-  if (wc.mirror) {
-    ctx.translate(wx + sz / 2, 0);
-    ctx.scale(-1, 1);
-    ctx.translate(-(wx + sz / 2), 0);
-  }
+  if (wc.mirror) mirrorX();
   ctx.filter = `brightness(${1 + wc.brightness}) contrast(${wc.contrast}) saturate(${wc.saturation})`;
   if (cam) {
-    ctx.drawImage(camToScratch(cam, Math.min(320, Math.max(64, Math.round(sz))), keyed ? wc.chromaKey : undefined), wx, wy, sz, sz);
+    ctx.drawImage(camToScratch(cam, Math.min(320, Math.max(64, Math.round(sz))), keyed ? wc.chromaKey : undefined, person), wx, wy, sz, sz);
   } else {
     ctx.fillStyle = "#8fa3c8";
     ctx.beginPath();
@@ -289,7 +315,7 @@ export function drawWebcam(ctx: CanvasRenderingContext2D, W: number, H: number, 
   ctx.restore();
   ctx.restore();
 
-  if (wc.borderWidth > 0) {
+  if (wc.borderWidth > 0 && !cutout) {
     ctx.save();
     ctx.strokeStyle = wc.borderColor;
     ctx.lineWidth = wc.borderWidth * unit;

@@ -3,7 +3,8 @@ Frostcap: free MIT Windows screen recorder/editor. Tauri v2 + Rust (crates/frost
 
 # Hard rules
 - Dependencies must be permissive (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0). No GPL/LGPL/AGPL/MPL/OFL/CC-BY in shipped code, no FFmpeg. `cargo deny check` must pass.
-- No AI, no cloud, no telemetry, no network calls. No watermarks or paywalls.
+- No cloud, no telemetry, no network calls. No watermarks or paywalls.
+- AI only as a small model that runs on the PC, for effects the user turns on (off by default), stated in the README.
 - Lean: small exe, minimal features on crates, no heavy npm deps.
 - Video encode/decode only through Windows Media Foundation (no bundled codecs).
 - C: is nearly full. Toolchain, caches and build output live on E: (see env.ps1). Never write caches to C:.
@@ -41,3 +42,24 @@ Frostcap: free MIT Windows screen recorder/editor. Tauri v2 + Rust (crates/frost
 - /clear between unrelated tasks. /compact when a session gets long.
 - Push noisy research into the explorer subagent; keep main context clean.
 - Parallel implementers must own disjoint files.
+
+<!-- starter-kit:managed — this marker tells the starter-kit hooks the project is set up. Keep it. -->
+# Starter kit check
+If no "STARTER KIT WORKFLOWS" note appeared at the start of this session, the starter kit's hooks are not running, so its
+safety checks are off: tell the user that before doing anything else.
+
+# Starter kit commands
+- Install dependencies: `npm --prefix ui ci` (Rust crates fetch on first build)
+- End-to-end (browser) tests: none yet (TODO)
+- Speed budget: none
+- Speed test: none
+- Accessibility test: none yet (TODO)
+- CI budget: TODO
+- Size: normal
+- Database: none
+
+# Records (read first, keep true)
+- Resuming? Read `HANDOFF.md`, then `PROJECT.md` (the master document), before anything else.
+- A long record (roadmap, plan, decisions): list its sections with the kit's `section.mjs --file <file>` and Read only the lines you need.
+- After real work, update `HANDOFF.md`, `PROJECT.md` and `CHANGELOG.md`. Describe only what was actually done and verified.
+- Write records with the Write or Edit tool, never a shell redirect.

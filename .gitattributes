@@ -36,3 +36,8 @@ src-tauri/gen/**           text eol=lf linguist-generated
 *.dll   binary
 *.pdb   binary
 *.msi   binary
+
+# The blur model and its test picture.
+*.fcseg binary
+*.rgb   binary
+*.u8    binary

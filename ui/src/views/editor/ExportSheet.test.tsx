@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -41,6 +42,45 @@ afterEach(() => {
 });
 
 const exportBtn = () => byText<HTMLButtonElement>(r.container, ".sheet__foot button", /^Export$/);
+
+describe("ExportSheet with a crop", () => {
+  it("a raw export is offered at the cropped size", async () => {
+    const p = useEditor.getState().project!;
+    useEditor.setState({ project: { ...p, crop: { x: 0.25, y: 0, w: 0.5, h: 0.5 } } });
+    const quality = [...r.container.querySelectorAll("select")].find((s) => [...s.options].some((o) => o.value === "raw"))!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(quality), "value")!.set!.call(quality, "raw");
+      quality.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(r.container.textContent).toContain(`${p.media.width / 2}`);
+    expect(r.container.textContent).toContain(`${p.media.height / 2}`);
+    expect(r.container.textContent).not.toContain(`${p.media.width}`);
+  });
+
+  it("shows the even size the exporter writes for an odd crop", async () => {
+    const p = useEditor.getState().project!;
+    // 427 x 559 pixels of picture; the exporter writes 428 x 560.
+    useEditor.setState({ project: { ...p, media: { ...p.media, width: 1280, height: 720 }, crop: { x: 0.33, y: 0.1, w: 0.3336, h: 0.777 } } });
+    const quality = [...r.container.querySelectorAll("select")].find((s) => [...s.options].some((o) => o.value === "raw"))!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(quality), "value")!.set!.call(quality, "raw");
+      quality.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(r.container.textContent).toContain("428");
+    expect(r.container.textContent).toContain("560");
+  });
+
+  it("never shows less than the exporter's 16 px", async () => {
+    const p = useEditor.getState().project!;
+    useEditor.setState({ project: { ...p, media: { ...p.media, width: 100, height: 100 }, crop: { x: 0, y: 0, w: 0.1, h: 0.1 } } });
+    const quality = [...r.container.querySelectorAll("select")].find((s) => [...s.options].some((o) => o.value === "raw"))!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(quality), "value")!.set!.call(quality, "raw");
+      quality.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(r.container.textContent).toContain("16×16");
+  });
+});
 
 describe("ExportSheet", () => {
   it("aspect radiogroup uses roving tabindex and arrow keys", async () => {

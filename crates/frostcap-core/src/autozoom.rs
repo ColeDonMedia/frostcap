@@ -25,8 +25,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::project::{
-    ButtonState, ClickEvent, CursorSample, Easing, FocusChange, KeyEvent, NormPoint, Project,
-    SegmentOrigin, Size, ZoomSegment,
+    ButtonState, ClickEvent, CropRect, CursorSample, Easing, FocusChange, KeyEvent, NormPoint,
+    Project, SegmentOrigin, Size, ZoomSegment,
 };
 
 /// User-facing auto-zoom presets.
@@ -198,18 +198,45 @@ fn crosses(sorted: &[u64], from: u64, to: u64) -> bool {
     sorted.get(i).is_some_and(|&b| b <= to)
 }
 
-/// Generate zoom segments for a whole project with a preset.
+/// Generate zoom segments for a whole project with a preset, within its crop.
 pub fn generate_for_project(project: &Project, preset: ZoomPreset) -> Vec<ZoomSegment> {
-    generate(&AutoZoomInput::from_project(project), &preset.params())
+    generate_cropped(
+        &AutoZoomInput::from_project(project),
+        &preset.params(),
+        project.edits.crop,
+    )
 }
 
 /// Generate auto-zoom segments. Output is sorted by `start_ms` and non-overlapping.
 pub fn generate(input: &AutoZoomInput<'_>, params: &ZoomParams) -> Vec<ZoomSegment> {
+    generate_cropped(input, params, None)
+}
+
+/// [`generate`] for a cropped recording: activity outside `crop` is ignored and the
+/// zoomed viewport stays inside it.
+fn generate_cropped(
+    input: &AutoZoomInput<'_>,
+    params: &ZoomParams,
+    crop: Option<CropRect>,
+) -> Vec<ZoomSegment> {
+    let crop = crop.map_or(
+        CropRect {
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+        },
+        |c| c.clamped(),
+    );
     let w = f64::from(input.canvas.width.max(1));
     let h = f64::from(input.canvas.height.max(1));
     let diag = (w * w + h * h).sqrt();
 
     let mut activities = collect_activities(input, params, w, h);
+    activities.retain(|a| {
+        (crop.x..=crop.x + crop.w).contains(&(a.x / w))
+            && (crop.y..=crop.y + crop.h).contains(&(a.y / h))
+    });
     if activities.is_empty() {
         return Vec::new();
     }
@@ -249,7 +276,7 @@ pub fn generate(input: &AutoZoomInput<'_>, params: &ZoomParams) -> Vec<ZoomSegme
         // Fit the cluster bbox (+20% margin) inside the viewport.
         let bw = (c.max_x - c.min_x).max(1.0) * 1.2;
         let bh = (c.max_y - c.min_y).max(1.0) * 1.2;
-        let scale = params.scale.min(w / bw).min(h / bh);
+        let scale = params.scale.min(w * crop.w / bw).min(h * crop.h / bh);
         if scale < params.min_scale {
             continue;
         }
@@ -267,7 +294,7 @@ pub fn generate(input: &AutoZoomInput<'_>, params: &ZoomParams) -> Vec<ZoomSegme
         segments.push(ZoomSegment {
             start_ms: start,
             end_ms: end,
-            center: clamp_center(cx / w, cy / h, scale),
+            center: clamp_center(cx / w, cy / h, scale, &crop),
             scale: round3(scale),
             easing: params.easing,
             transition_ms: params.transition_ms,
@@ -351,12 +378,15 @@ fn last_at_or_before<T>(items: &[T], t: u64, key: impl Fn(&T) -> u64) -> Option<
     }
 }
 
-/// Clamp a normalized centre so a viewport of size `1/scale` stays inside 0..1.
-fn clamp_center(x: f64, y: f64, scale: f64) -> NormPoint {
+/// Clamp a normalized centre so a viewport of size `crop / scale` stays inside `crop`.
+fn clamp_center(x: f64, y: f64, scale: f64, crop: &CropRect) -> NormPoint {
     let half = 0.5 / scale.max(1.0);
+    let axis = |v: f64, start: f64, len: f64| {
+        round3(v.clamp(start + half * len, start + len - half * len))
+    };
     NormPoint {
-        x: round3(x.clamp(half, 1.0 - half)),
-        y: round3(y.clamp(half, 1.0 - half)),
+        x: axis(x, crop.x, crop.w),
+        y: axis(y, crop.y, crop.h),
     }
 }
 
@@ -603,5 +633,31 @@ mod tests {
                 assert!(seg.center.x >= half - 1e-3 && seg.center.x <= 1.0 - half + 1e-3);
             }
         }
+    }
+
+    #[test]
+    fn a_crop_drops_outside_activity_and_keeps_the_view_inside() {
+        use crate::project::CropRect;
+        let mut p = crate::project::samples::sample();
+        p.canvas = CANVAS;
+        p.duration_ms = 30_000;
+        p.tracks.keys.clear();
+        p.tracks.focus.clear();
+        p.tracks.cursor.clear();
+        // One click left of the crop, one near the crop's top-left corner.
+        p.tracks.clicks = vec![click(1000, 100, 500), click(10_000, 980, 560)];
+        p.edits.crop = Some(CropRect {
+            x: 0.5,
+            y: 0.5,
+            w: 0.5,
+            h: 0.5,
+        });
+        let s = generate_for_project(&p, ZoomPreset::Balanced);
+        assert_eq!(s.len(), 1, "{s:?}");
+        assert!(s[0].start_ms > 5000);
+        // Half a viewport (crop / scale) in from the crop's edges.
+        let half = 0.25 / s[0].scale;
+        assert!((s[0].center.x - (0.5 + half)).abs() < 0.001, "{s:?}");
+        assert!((s[0].center.y - (0.5 + half)).abs() < 0.001, "{s:?}");
     }
 }

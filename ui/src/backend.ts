@@ -62,8 +62,8 @@ import type {
   RecordingResult,
   RecordingState,
   StartRecordingOptions,
-  ZoomSegment,
-} from "./types";
+  ZoomSegment, ShapeSpec } from "./types";
+import { normalizeCrop } from "./lib/crop";
 import { GRADIENTS, defaultStyle } from "./lib/presets";
 import { t } from "./i18n";
 
@@ -363,6 +363,9 @@ export const LIMITS = {
   padding: [0, 0.45],
   cornerRadius: [0, 4096],
   zoomScale: [1, 8],
+  /** crop left/top and width/height, fractions of the frame */
+  cropPos: [0, 0.9],
+  cropSize: [0.1, 1],
   shadow: [0, 1],
   cursorScale: [0.1, 8],
   unit: [0, 1],
@@ -536,6 +539,7 @@ function toWireWebcam(w: WebcamStyle, d: WebcamStyle): NonNullable<WireStyle["we
     contrast: clampTo(w.contrast, L.gain2, 1),
     saturation: clampTo(w.saturation, L.gain2, 1),
     shadow: clampTo(w.shadow, L.unit, d.shadow),
+    findPerson: w.findPerson,
     chromaKey: { enabled: k.enabled, color: hex(k.color, d.chromaKey.color), similarity: clampTo(k.similarity, L.unit, d.chromaKey.similarity), smoothness: clampTo(k.smoothness, L.unit, d.chromaKey.smoothness), spill: clampTo(k.spill, L.unit, d.chromaKey.spill) },
     background: {
       kind: b.kind,
@@ -705,6 +709,7 @@ export function fromWireProject(w: WireProject, dir: string, assetUrl: (abs: str
     clips: trimsToClips(w.edits?.trims ?? [], w.durationMs, w.edits?.splits ?? x.splits ?? []),
     captions: cues.map((c) => ({ ...c, id: nid("c") })),
     style: fromWireStyle(w.edits?.style, x),
+    crop: normalizeCrop(w.edits?.crop),
     cursorBaked: !!w.cursorBaked,
     wire: w,
   };
@@ -717,6 +722,7 @@ export function toWireProject(p: Project): WireProject {
     const startMs = Math.max(0, Math.round(c.start));
     return { startMs, endMs: Math.max(startMs, Math.round(c.end)), text: utf8Truncate(c.text, LIMITS.maxCueBytes) };
   });
+  const crop = normalizeCrop(p.crop);
   return {
     ...p.wire,
     name: p.name,
@@ -728,6 +734,7 @@ export function toWireProject(p: Project): WireProject {
       speed: toWireSpeed(p.speed),
       captions,
       splits: splits.slice(0, LIMITS.maxSplits),
+      ...(crop && { crop }),
       ui: { v: 1, zoom: p.style.zoom },
     },
   };
@@ -829,6 +836,12 @@ export const backend = {
     return segs.map(fromWireZoom);
   },
 
+  /** The annotations for one ready-made or animated shape (not saved). */
+  async addShape(project: Project, shape: ShapeSpec): Promise<Annotation[]> {
+    const added = await call<WireAnnotation[]>("add_shape", { project: toWireProject(project), shape });
+    return added.map(fromWireAnnotation);
+  },
+
   /** Resolves when the export finishes; progress arrives via onExportProgress for `jobId`. */
   async exportProject(req: ExportRequest): Promise<ExportResult> {
     const r = await call<WireExportResult>("export_project", { path: req.path, preset: req.preset, outPath: req.outPath, jobId: req.jobId });
@@ -867,6 +880,11 @@ export const backend = {
   /** Copies the picked image into the project; returns the basename for style.backgroundImage.file / webcam.background.image. */
   async importBackground(projectPath: string, sourcePath: string): Promise<string> {
     return (await call<{ file: string }>("import_background", { projectPath, sourcePath })).file;
+  },
+  /** Person mask (255 = person, 256x144) of a 256x144 RGB picture, both as raw bytes. */
+  async personMask(rgb: Uint8Array): Promise<Uint8Array> {
+    // Tauri sends a Uint8Array as the raw request body, not as JSON.
+    return new Uint8Array(await call<ArrayBuffer>("person_mask", rgb as unknown as Record<string, unknown>));
   },
   async suggestCuts(projectPath: string, options: SuggestOptions): Promise<{ startMs: number; endMs: number }[]> {
     return (await call<{ ranges: { startMs: number; endMs: number }[] }>("suggest_cuts", { projectPath, options })).ranges;

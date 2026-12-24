@@ -523,6 +523,21 @@ mod tests {
                 ),
             ),
             (
+                "commands/add_shape".into(),
+                cmd(
+                    json!({ "project": v(&project), "shape": { "kind": "callout", "startMs": 500, "endMs": 2500, "x": 0.35, "y": 0.44, "w": 0.3, "h": 0.12, "x2": 0.65, "y2": 0.56, "text": "Click here", "motion": "pop" } }),
+                    v(&crate::backend::add_shape(
+                        project.clone(),
+                        serde_json::from_value(json!({ "kind": "callout", "startMs": 500, "endMs": 2500, "x": 0.35, "y": 0.44, "w": 0.3, "h": 0.12, "x2": 0.65, "y2": 0.56, "text": "Click here", "motion": "pop" })).unwrap(),
+                    )
+                    .unwrap()),
+                    Some(err(
+                        ErrorCode::InvalidProject,
+                        "invalid project: a callout needs text",
+                    )),
+                ),
+            ),
+            (
                 "commands/export_project".into(),
                 cmd(
                     json!({ "path": project_dir, "preset": { "aspect": "16:9", "width": 1920, "height": 1080, "fps": 60, "format": "mp4" }, "outPath": r"C:\Users\me\Videos\Frostcap\clip.mp4", "jobId": "job-1" }),

@@ -15,6 +15,7 @@ const COMMANDS: &[&str] = &[
     "recover_project",
     "scrub_project",
     "generate_auto_zoom",
+    "add_shape",
     "export_project",
     "cancel_export",
     "pick_project",
@@ -35,6 +36,7 @@ const COMMANDS: &[&str] = &[
     "capture_settings",
     "set_capture_border",
     "set_exclude_own_windows",
+    "person_mask",
 ];
 
 fn main() {

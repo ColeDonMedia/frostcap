@@ -40,6 +40,7 @@ pub mod mixer;
 pub mod model;
 pub mod mp4info;
 pub mod scene;
+pub mod segment;
 pub mod suggest;
 pub mod text;
 pub mod wavstream;
