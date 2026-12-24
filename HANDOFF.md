@@ -12,7 +12,7 @@ Covers-through: 3ea3ae5b266122809121574c95f92e464e6c0f33
 ## Do first
 - Try the 0.4.0 installer on a clean computer.
 - `feat/background-blur` is superseded by PR 29: do not push it.
-- The record commits on `main` are local only.
+- Release records are pushed through 5b2000c; anything newer on `main` is notes only.
 
 ## Failed or not verified
 - Shapes and crop screens not looked at in a running app. Licence file inside the installer not inspected (it is in the bundle config).
