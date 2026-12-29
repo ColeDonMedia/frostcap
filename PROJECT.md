@@ -27,7 +27,7 @@ See DECISIONS.md.
 - Released builds: recording, editing, export, 21 interface languages, built-in AI connector (`--mcp`).
 - 0.4.0 (released 2026-12-23): ready-made and animated shapes, crop after recording, and webcam backgrounds without a green screen (Google's on-device model). Webcam backgrounds were tried in the built app on a real clip, preview and export; the shapes and crop screens were not. Not tried in an installed copy.
 - Unreleased, merged into local `main` (not pushed): an open app window can be the webcam picture (`window:<hwnd>:<pid>`), never falling back to a camera. Covered by unit and UI tests and short real recordings through the `record` example and one from the app's own Record button (2026-12-29). Those runs showed the last picture held while the window was closed or minimised, and moving again after restore.
-- Also unreleased: with the webcam on and no camera ever picked, the Recorder sends the id of the camera the picker showed, lists cameras again on focus and when the webcam is switched on, and says when no webcam will be recorded. Proven by UI tests; no real camera was opened.
+- Also unreleased: with the webcam on and no camera ever picked, the Recorder sends the id of the camera the picker showed, lists cameras again on focus and when the webcam is switched on, and says when no webcam will be recorded (b8707ef). The id is sent rather than `default` so a list that changed since cannot turn on a camera that was never shown. Proven by UI tests; no real camera was opened.
 
 ## Known problems
 - Person finder: hard straight edge where you reach the camera frame's edge, slight halo in blur, shimmer on close-ups and an arm pointed at the camera. Exports are slower.
@@ -43,6 +43,7 @@ See DECISIONS.md.
 - Window as webcam: with window titles off, several windows of one app are told apart only by number.
 - Window as webcam: a slow close, or pressing Stop while the window is closing, can still leave black frames.
 - Window as webcam: a recovered recording places the window webcam at the start, so it can play early.
+- Camera list: a camera plugged in while Frostcap has focus is not listed until you switch away and back; the "no webcam" line shows while cameras are still being looked for.
 
 ## Data inventory
 No personal data is collected. Recordings and projects stay on the user's PC, and the app makes no network calls.

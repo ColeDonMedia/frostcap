@@ -11,7 +11,7 @@ a patch version fixes bugs.
 
 ### Fixed
 - With the webcam on and no camera ever picked, the camera shown on the Recorder screen is now recorded. Before, no webcam was recorded and nothing said so.
-- With no camera picked, only the camera the Recorder screen showed is ever turned on. Cameras are listed again when you return to Frostcap, and the Recorder says when no webcam will be recorded.
+- With no camera picked, only the camera the Recorder screen showed is ever turned on. Cameras are listed again when you return to Frostcap, and the Recorder says when no webcam will be recorded. (b8707ef)
 - Removing window titles from a project also removes a title stored as the webcam track name.
 - Exporting a recording whose webcam picture ends early no longer fails; the last picture stays.
 
