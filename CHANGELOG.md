@@ -6,6 +6,13 @@ a patch version fixes bugs.
 
 ## [Unreleased]
 
+### Added
+- Use an open app window (such as a desktop avatar) as the webcam picture. All webcam controls work on it. If the window is gone, the recording has no webcam; a real camera is never used in its place.
+
+### Fixed
+- Removing window titles from a project also removes a title stored as the webcam track name.
+- Exporting a recording whose webcam picture ends early no longer fails; the last picture stays.
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

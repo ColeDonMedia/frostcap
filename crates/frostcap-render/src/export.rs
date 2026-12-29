@@ -114,7 +114,9 @@ impl Stream {
         }
         let before = self.cur.as_ref().map(|f| f.pts);
         if let Some(c) = &self.cur {
-            let next_far = self.next.as_ref().is_none_or(|n| t > n.pts + FAR);
+            // No next frame means the track ended: seeking forward past the
+            // end is an error in Media Foundation, so hold the last frame.
+            let next_far = self.next.as_ref().is_some_and(|n| t > n.pts + FAR);
             if t + TOL < c.pts || (t > c.pts + FAR && next_far) {
                 self.reader.seek(t)?;
                 self.cur = None;
@@ -1325,6 +1327,43 @@ mod tests {
             screen: dir.join("screen.mp4"),
             ..RenderProject::empty_for_tests()
         }
+    }
+
+    /// A webcam track can end long before the screen does (its window was
+    /// closed): the last frame stays, and the export must not fail.
+    #[test]
+    #[ignore = "needs Media Foundation"]
+    fn a_track_that_ended_early_holds_its_last_frame() {
+        let d = scratch("short-track");
+        let path = d.join("short.mp4");
+        let _mf = MfGuard::new().unwrap();
+        let (w, h) = (320u32, 240u32);
+        let mut wr = Mp4Writer::create_codec(
+            &path,
+            w,
+            h,
+            30,
+            2_000_000,
+            false,
+            false,
+            crate::mf::VideoCodec::H264,
+        )
+        .unwrap();
+        for _ in 0..30 {
+            wr.write_video(&vec![128u8; wr.nv12_len()]).unwrap();
+        }
+        wr.finish().unwrap();
+        let reader = VideoReader::open(&path, PixelFormat::Nv12, false).unwrap();
+        let mut s = Stream::new(reader);
+        s.advance(0).unwrap();
+        s.advance(5_000_000).unwrap();
+        // Jumping from the middle to long after the end lands on the last frame.
+        assert!(s.advance(50_000_000).unwrap());
+        let last = s.cur.as_ref().map(|f| f.pts);
+        assert!(last > Some(9_500_000), "the final frame, got {last:?}");
+        assert!(!s.advance(90_000_000).unwrap(), "nothing new after the end");
+        assert_eq!(s.cur.as_ref().map(|f| f.pts), last);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

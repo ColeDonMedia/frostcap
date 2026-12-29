@@ -33,10 +33,10 @@ use crate::project::{
     Project, ProjectStatus, Rect, SCREEN_FILE, SYSTEM_AUDIO_FILE, Size, SourceDescriptor, Tracks,
     VideoTrack, WEBCAM_FILE,
 };
-use crate::screen::{ScreenCapture, ScreenConfig, ScreenTarget, StartTimings};
-use crate::sources::{CaptureSource, resolve};
+use crate::screen::{ScreenCapture, ScreenConfig, ScreenResult, ScreenTarget, StartTimings};
+use crate::sources::{CaptureSource, WebcamChoice, resolve};
 use crate::timeline::{Gap, Timeline};
-use crate::webcam::WebcamRecorder;
+use crate::webcam::{WebcamRecorder, WebcamResult};
 
 /// Raw input sidecar (crash recovery).
 pub const INPUT_SIDECAR: &str = "input.jsonl";
@@ -60,7 +60,8 @@ pub struct RecordOptions {
     pub system_audio: bool,
     /// Keystroke capture mode (default off).
     pub keys: KeyCapture,
-    /// Webcam: `None` = off, `Some("default")` = first camera, else a camera id.
+    /// Webcam: `None` = off, `Some("default")` = first camera, `window:<hwnd>:<pid>`
+    /// = an application window, else a camera id (see [`WebcamChoice`]).
     pub webcam: Option<String>,
     /// Store foreground window titles in the focus track (default off: opaque ids).
     pub window_titles: bool,
@@ -135,7 +136,7 @@ pub struct SessionSidecar {
 pub struct RecordingSession {
     timeline: Arc<Timeline>,
     screen: Option<ScreenCapture>,
-    webcam: Option<WebcamRecorder>,
+    webcam: Option<WebcamCapture>,
     mic: Option<AudioRecorder>,
     system: Option<AudioRecorder>,
     input: Option<InputRecorder>,
@@ -270,6 +271,166 @@ fn source_name(kind: crate::project::SourceKind, name: &str, titles: bool) -> St
     }
 }
 
+/// Start whatever the webcam value names. A window choice only ever reaches
+/// `window`: when it cannot start there is no webcam, never a physical camera.
+fn open_webcam<T>(
+    value: Option<&str>,
+    camera: impl FnOnce(Option<&str>) -> Result<T>,
+    window: impl FnOnce(u64, u32) -> Result<T>,
+    warnings: &mut Vec<String>,
+) -> Option<T> {
+    let opened = WebcamChoice::parse(value).and_then(|choice| match choice {
+        WebcamChoice::Off => Ok(None),
+        WebcamChoice::DefaultCamera => camera(None).map(Some),
+        WebcamChoice::Camera(id) => camera(Some(&id)).map(Some),
+        WebcamChoice::Window { hwnd, pid } => window(hwnd, pid).map(Some),
+    });
+    opened.unwrap_or_else(|e| {
+        warnings.push(format!("webcam disabled: {e}"));
+        None
+    })
+}
+
+/// What to tell the user about a window webcam that is no longer delivering.
+fn window_webcam_problem(closed: bool, fault: Option<String>) -> Option<String> {
+    fault
+        .map(|e| format!("webcam capture stopped unexpectedly: {e}"))
+        .or_else(|| {
+            closed.then(|| "the webcam window was closed; the webcam picture ends there".into())
+        })
+}
+
+/// Turn a stopped window capture into the webcam result. The "closed" warning is
+/// added even when the capture failed to finalize.
+fn window_webcam_result(
+    stopped: Result<ScreenResult>,
+    closed: bool,
+    reported: bool,
+    path: PathBuf,
+    name: String,
+    warnings: &mut Vec<String>,
+) -> Result<WebcamResult> {
+    if !reported {
+        warnings.extend(window_webcam_problem(closed, None));
+    }
+    let r = stopped?;
+    warnings.extend(r.warnings.iter().map(|w| format!("webcam: {w}")));
+    Ok(WebcamResult {
+        path,
+        name,
+        width: r.width,
+        height: r.height,
+        frames: r.samples,
+        duration_hns: r.duration_hns,
+        first_hns: r.first_hns,
+        error: None,
+    })
+}
+
+/// Whether the recording has to stop. A webcam problem is only ever a warning.
+fn assess_health(
+    screen_fault: Option<(ErrorCode, String)>,
+    screen_closed: bool,
+    free_bytes: Option<u64>,
+    webcam_problem: Option<String>,
+    warnings: &mut Vec<String>,
+) -> Option<ErrorPayload> {
+    warnings.extend(webcam_problem);
+    if let Some((code, message)) = screen_fault {
+        return Some(ErrorPayload { code, message });
+    }
+    if screen_closed {
+        return Some(ErrorPayload {
+            code: ErrorCode::SourceGone,
+            message: "the recorded window was closed".into(),
+        });
+    }
+    free_bytes
+        .filter(|&free| free < disk::MIN_FREE_WHILE_RECORDING)
+        .map(|free| ErrorPayload {
+            code: ErrorCode::DiskFull,
+            message: format!(
+                "only {} MB left on the recording drive; recording stopped",
+                free >> 20
+            ),
+        })
+}
+
+/// The running webcam track: a camera, or an application window.
+enum WebcamCapture {
+    Camera(WebcamRecorder),
+    Window {
+        capture: ScreenCapture,
+        path: PathBuf,
+        name: String,
+    },
+}
+
+impl WebcamCapture {
+    /// Open the window the user picked. Its title is kept only when they opted in.
+    fn window(
+        hwnd: u64,
+        pid: u32,
+        opts: &RecordOptions,
+        path: PathBuf,
+        timeline: Arc<Timeline>,
+        fps: u32,
+    ) -> Result<Self> {
+        let resolved = resolve(&CaptureSource::Window {
+            hwnd,
+            pid: Some(pid),
+        })?;
+        let capture = ScreenCapture::start(
+            ScreenConfig {
+                target: resolved.target,
+                path: path.clone(),
+                crop: None,
+                size: None,
+                fps,
+                cursor: false,
+                border: opts.capture_border,
+                monitors: vec![],
+                canvas: None,
+                secondary: true,
+            },
+            timeline,
+        )?;
+        Ok(Self::Window {
+            capture,
+            path,
+            name: source_name(resolved.kind, &resolved.name, opts.window_titles),
+        })
+    }
+
+    /// The message for a track that ended while recording.
+    fn problem(&self) -> Option<String> {
+        match self {
+            Self::Camera(c) => c
+                .has_failed()
+                .then(|| "webcam capture stopped unexpectedly".into()),
+            Self::Window { capture, .. } => {
+                window_webcam_problem(capture.source_closed(), capture.fault())
+            }
+        }
+    }
+
+    /// Finalize the track. `reported`: the problem was already shown.
+    fn stop(self, reported: bool, warnings: &mut Vec<String>) -> Result<WebcamResult> {
+        match self {
+            Self::Camera(mut c) => c.stop(),
+            Self::Window {
+                mut capture,
+                path,
+                name,
+            } => {
+                let stopped = capture.stop();
+                let closed = capture.source_closed();
+                window_webcam_result(stopped, closed, reported, path, name, warnings)
+            }
+        }
+    }
+}
+
 fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -373,6 +534,7 @@ impl RecordingSession {
                 .map(|a| a.0.clone())
                 .unwrap_or_default(),
             canvas: resolved.all.as_ref().map(|a| a.1.clone()),
+            secondary: false,
         };
         let screen_starter = {
             let tl = timeline.clone();
@@ -400,24 +562,6 @@ impl RecordingSession {
             AudioEndpoint::SystemLoopback,
             SYSTEM_AUDIO_FILE,
         );
-        let webcam = match opts.webcam.as_deref() {
-            None => None,
-            Some(id) => {
-                let id = (id != "default" && !id.is_empty()).then_some(id);
-                match WebcamRecorder::start(
-                    id,
-                    &project_dir.join(WEBCAM_FILE),
-                    timeline.clone(),
-                    false,
-                ) {
-                    Ok(w) => Some(w),
-                    Err(e) => {
-                        warnings.push(format!("webcam disabled: {e}"));
-                        None
-                    }
-                }
-            }
-        };
         let input = InputRecorder::start(
             origin,
             InputOptions {
@@ -436,12 +580,26 @@ impl RecordingSession {
                 if let Ok(Ok(mut s)) = screen_starter.join() {
                     let _ = s.stop();
                 }
-                drop((mic, system, webcam));
+                drop((mic, system));
                 let _ = provisional_save.wait();
                 remove_session_files(project_dir);
                 return Err(e);
             }
         };
+
+        // After input tracking: a window webcam takes about a second to start.
+        let webcam = open_webcam(
+            opts.webcam.as_deref(),
+            |id| {
+                let path = project_dir.join(WEBCAM_FILE);
+                WebcamRecorder::start(id, &path, timeline.clone(), false).map(WebcamCapture::Camera)
+            },
+            |hwnd, pid| {
+                let path = project_dir.join(WEBCAM_FILE);
+                WebcamCapture::window(hwnd, pid, &opts, path, timeline.clone(), fps)
+            },
+            &mut warnings,
+        );
 
         let side_tracks_ms = t_side.elapsed().as_millis() as u64;
         let t_wait = Instant::now();
@@ -568,32 +726,6 @@ impl RecordingSession {
     /// refreshed by the background [`Heartbeat`], not here. A returned `error`
     /// means the caller must stop.
     pub fn health(&mut self) -> HealthReport {
-        let mut error = None;
-        if let Some(s) = &self.screen {
-            if let Some(msg) = s.fault() {
-                error = Some(ErrorPayload {
-                    code: s.fault_code().unwrap_or(ErrorCode::Internal),
-                    message: msg,
-                });
-            } else if s.source_closed() {
-                error = Some(ErrorPayload {
-                    code: ErrorCode::SourceGone,
-                    message: "the recorded window was closed".into(),
-                });
-            }
-        }
-        if error.is_none()
-            && let Some(free) = disk::free_bytes(&self.project_dir)
-            && free < disk::MIN_FREE_WHILE_RECORDING
-        {
-            error = Some(ErrorPayload {
-                code: ErrorCode::DiskFull,
-                message: format!(
-                    "only {} MB left on the recording drive; recording stopped",
-                    free >> 20
-                ),
-            });
-        }
         if !self.reported.mic && self.mic.as_ref().is_some_and(AudioRecorder::has_failed) {
             self.reported.mic = true;
             self.warnings
@@ -604,11 +736,22 @@ impl RecordingSession {
             self.warnings
                 .push("system audio capture stopped unexpectedly".into());
         }
-        if !self.reported.webcam && self.webcam.as_ref().is_some_and(WebcamRecorder::has_failed) {
-            self.reported.webcam = true;
-            self.warnings
-                .push("webcam capture stopped unexpectedly".into());
-        }
+        let webcam_problem = (!self.reported.webcam)
+            .then(|| self.webcam.as_ref().and_then(WebcamCapture::problem))
+            .flatten();
+        self.reported.webcam |= webcam_problem.is_some();
+        let screen = self.screen.as_ref();
+        let screen_fault = screen.and_then(|s| {
+            let message = s.fault()?;
+            Some((s.fault_code().unwrap_or(ErrorCode::Internal), message))
+        });
+        let error = assess_health(
+            screen_fault,
+            screen.is_some_and(ScreenCapture::source_closed),
+            disk::free_bytes(&self.project_dir),
+            webcam_problem,
+            &mut self.warnings,
+        );
         let warnings = self.warnings[self.reported.warnings_sent..].to_vec();
         self.reported.warnings_sent = self.warnings.len();
         HealthReport { error, warnings }
@@ -629,7 +772,10 @@ impl RecordingSession {
         // 1) Screen: hold frame + finalize (stops WGC first).
         let screen = self.screen.take().map(|mut s| s.stop());
         // 2) Side tracks.
-        let webcam = self.webcam.take().map(|mut w| w.stop());
+        let webcam = self
+            .webcam
+            .take()
+            .map(|w| w.stop(self.reported.webcam, &mut warnings));
         let mut finish_audio =
             |rec: Option<AudioRecorder>, what: &str| -> Option<AudioCaptureInfo> {
                 match rec?.stop() {
@@ -906,6 +1052,138 @@ pub(crate) fn pause_gaps(t0: i64, gaps: &[Gap]) -> Vec<PauseGap> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn no_camera(_: Option<&str>) -> Result<&'static str> {
+        panic!("a physical camera must not be opened");
+    }
+
+    fn no_window(_: u64, _: u32) -> Result<&'static str> {
+        panic!("no window was chosen");
+    }
+
+    #[test]
+    fn each_webcam_value_opens_only_its_own_kind_of_source() {
+        let mut w = Vec::new();
+        assert_eq!(open_webcam(None, no_camera, no_window, &mut w), None);
+        let default = |id: Option<&str>| {
+            assert_eq!(id, None);
+            Ok("camera")
+        };
+        assert_eq!(
+            open_webcam(Some("default"), default, no_window, &mut w),
+            Some("camera")
+        );
+        let named = |id: Option<&str>| {
+            assert_eq!(id, Some("cam-1"));
+            Ok("camera")
+        };
+        assert_eq!(
+            open_webcam(Some("cam-1"), named, no_window, &mut w),
+            Some("camera")
+        );
+        let window = |hwnd, pid| {
+            assert_eq!((hwnd, pid), (7, 9));
+            Ok("window")
+        };
+        assert_eq!(
+            open_webcam(Some("window:7:9"), no_camera, window, &mut w),
+            Some("window")
+        );
+        assert!(w.is_empty(), "{w:?}");
+    }
+
+    #[test]
+    fn a_window_webcam_that_cannot_start_never_falls_back_to_a_camera() {
+        let mut w = Vec::new();
+        let gone = |_, _| Err(Error::SourceNotFound("window 7 no longer exists".into()));
+        assert_eq!(
+            open_webcam(Some("window:7:9"), no_camera, gone, &mut w),
+            None
+        );
+        assert_eq!(w.len(), 1);
+        assert!(w[0].starts_with("webcam disabled: "), "{w:?}");
+        assert!(w[0].contains("window 7 no longer exists"), "{w:?}");
+
+        let mut w = Vec::new();
+        assert_eq!(
+            open_webcam(Some("window:junk"), no_camera, no_window, &mut w),
+            None
+        );
+        assert_eq!(w.len(), 1);
+        assert!(w[0].starts_with("webcam disabled: "), "{w:?}");
+    }
+
+    #[test]
+    fn a_webcam_problem_alone_is_a_warning_never_an_error() {
+        let plenty = Some(u64::MAX);
+        let problem = window_webcam_problem(true, None);
+        let mut w = Vec::new();
+        assert!(assess_health(None, false, plenty, problem.clone(), &mut w).is_none());
+        assert_eq!(w, [problem.clone().unwrap()]);
+        // The screen's own failures still end the recording.
+        let gone = assess_health(None, true, plenty, problem, &mut w).unwrap();
+        assert_eq!(gone.code, ErrorCode::SourceGone);
+        let fault = Some((ErrorCode::Internal, "boom".to_owned()));
+        assert_eq!(
+            assess_health(fault, false, plenty, None, &mut w)
+                .unwrap()
+                .message,
+            "boom"
+        );
+        assert_eq!(
+            assess_health(None, false, Some(0), None, &mut w)
+                .unwrap()
+                .code,
+            ErrorCode::DiskFull
+        );
+    }
+
+    #[test]
+    fn an_empty_window_track_keeps_the_closed_warning() {
+        let empty = ScreenResult {
+            frames: 0,
+            samples: 0,
+            duration_hns: 0,
+            warnings: vec![],
+            first_hns: 0,
+            width: 2,
+            height: 2,
+        };
+        let mut w = Vec::new();
+        let r = window_webcam_result(
+            Ok(empty),
+            true,
+            false,
+            "w.mp4".into(),
+            "Window".into(),
+            &mut w,
+        );
+        assert_eq!(r.unwrap().frames, 0);
+        assert!(w.iter().any(|m| m.contains("closed")), "{w:?}");
+        // Also when the capture could not be finalized; not twice once reported.
+        let failed = || Err(Error::Capture("x".into()));
+        let mut w = Vec::new();
+        assert!(
+            window_webcam_result(failed(), true, false, "w".into(), "n".into(), &mut w).is_err()
+        );
+        assert_eq!(w.len(), 1);
+        assert!(
+            window_webcam_result(failed(), true, true, "w".into(), "n".into(), &mut w).is_err()
+        );
+        assert_eq!(w.len(), 1);
+    }
+
+    #[test]
+    fn a_closed_or_broken_webcam_window_is_reported() {
+        assert_eq!(window_webcam_problem(false, None), None);
+        assert!(
+            window_webcam_problem(true, None)
+                .unwrap()
+                .contains("closed")
+        );
+        let broken = window_webcam_problem(false, Some("encoder".into())).unwrap();
+        assert!(broken.contains("webcam") && broken.contains("encoder"));
+    }
     use crate::project::CursorSample;
 
     #[test]

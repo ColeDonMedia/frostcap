@@ -1,5 +1,5 @@
 import { m } from "motion/react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, useId } from "react";
 import {
   Monitor,
   AppWindow,
@@ -55,12 +55,15 @@ export default function RecorderView() {
   const [cameras, setCameras] = useState<CameraInfo[] | null | "unsupported">(null);
   const [recovering, setRecovering] = useState<string | null>(null);
 
-  const refreshSources = () =>
+  // A region is not in the listing. On a focus refresh a vanished source stays chosen (so no card is) rather than becoming a display.
+  const refreshSources = (onFocus = false) =>
     backend
       .listSources()
       .then((s) => {
         setSources(s);
-        setSelected((cur) => (cur && s.some((x) => x.id === cur) ? cur : ((s.find((x) => x.primary) ?? s[0])?.id ?? null)));
+        setSelected((cur) =>
+          cur && (onFocus || cur.startsWith("region:") || s.some((x) => x.id === cur)) ? cur : ((s.find((x) => x.primary) ?? s[0])?.id ?? null),
+        );
       })
       .catch((e) => {
         setSources([]);
@@ -74,6 +77,15 @@ export default function RecorderView() {
       setRecents([]);
       reportIssue(e, t("recorder.errRecent"));
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase === "idle"]);
+
+  // Windows open and close while Frostcap is in the background (the webcam list and the source cards).
+  useEffect(() => {
+    if (phase !== "idle") return;
+    const onFocus = () => void refreshSources(true);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase === "idle"]);
 
@@ -278,26 +290,7 @@ export default function RecorderView() {
         <aside className="panel glass" aria-label={t("recorder.optionsLabel")}>
           <h2 className="panel__title">{t("recorder.captureTitle")}</h2>
           <Opt icon={<Camera size={16} />} label={t("recorder.webcam")} hint={t("recorder.webcamHint")} k="webcam" settings={settings} set={setSetting} />
-          {settings.webcam && (
-            <div className="optrow optrow--sub">
-              {cameras === "unsupported" ? (
-                <span className="field__hint">{t("recorder.cameraUnsupported")}</span>
-              ) : cameras === null ? (
-                <span className="field__hint">{t("recorder.cameraSearching")}</span>
-              ) : cameras.length === 0 ? (
-                <span className="field__hint">{t("recorder.cameraNone")}</span>
-              ) : (
-                <div className="optrow__text">
-                  <Select<string>
-                    label={t("recorder.camera")}
-                    value={settings.camera ?? cameras[0].id}
-                    onChange={(v) => setSetting("camera", v)}
-                    options={cameras.map((cam) => ({ value: cam.id, label: cam.name }))}
-                  />
-                </div>
-              )}
-            </div>
-          )}
+          {settings.webcam && <WebcamSource cameras={cameras} sources={listed} titles={settings.captureTitles} saved={settings.camera} onPick={(v) => setSetting("camera", v)} />}
           <Opt icon={<Mic size={16} />} label={t("recorder.mic")} hint={t("recorder.micHint")} k="mic" settings={settings} set={setSetting} />
           <Opt icon={<Volume2 size={16} />} label={t("recorder.systemAudio")} hint={t("recorder.systemAudioHint")} k="systemAudio" settings={settings} set={setSetting} />
           <Opt icon={<MousePointer2 size={16} />} label={t("recorder.cursor")} hint={t("recorder.cursorHint")} k="cursor" settings={settings} set={setSetting} />
@@ -447,6 +440,64 @@ export default function RecorderView() {
 }
 
 type BoolKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
+
+/** Choices for windows used as the webcam. Their titles are shown only when the user records titles. */
+function windowOptions(sources: CaptureSource[], titles: boolean) {
+  const seen = new Map<string, number>();
+  return sources.flatMap((s) => {
+    if (s.wire.kind !== "window" || !s.wire.pid) return [];
+    let name = titles ? s.name : s.app || t("recorder.filterWindows");
+    const n = (seen.get(name) ?? 0) + 1;
+    seen.set(name, n);
+    if (n > 1) name = `${name} (${n})`;
+    return [{ value: `window:${s.wire.hwnd}:${s.wire.pid}`, label: t("recorder.windowOption", { name }) }];
+  });
+}
+
+/**
+ * Picks the webcam picture: a camera or an open window. A saved choice that is gone stays
+ * selected (the backend then records no webcam); it is never swapped for another source.
+ */
+function WebcamSource({
+  cameras,
+  sources,
+  titles,
+  saved,
+  onPick,
+}: {
+  cameras: CameraInfo[] | null | "unsupported";
+  sources: CaptureSource[] | null;
+  titles: boolean;
+  saved: string | null;
+  onPick: (v: string) => void;
+}) {
+  const hintId = useId();
+  const list = Array.isArray(cameras) ? cameras : [];
+  const options = [...list.map((c) => ({ value: c.id, label: c.name })), ...windowOptions(sources ?? [], titles)];
+  const value = saved ?? list[0]?.id ?? "";
+  const isWindow = value.startsWith("window:");
+  const loaded = isWindow ? sources !== null : cameras !== null;
+  const gone = loaded && value !== "" && !options.some((o) => o.value === value);
+  if (gone) options.push({ value, label: t(isWindow ? "recorder.windowGone" : "recorder.cameraGone") });
+  // The list being waited for has not arrived: a select would show the wrong entry.
+  const ready = options.length > 0 && (loaded || value === "");
+  if (value === "") options.unshift({ value, label: t("recorder.webcamPick") });
+  return (
+    <div className="optrow optrow--sub">
+      <div className="optrow__text">
+        {cameras === "unsupported" ? (
+          <span className="field__hint">{t("recorder.cameraUnsupported")}</span>
+        ) : cameras === null ? (
+          <span className="field__hint">{t("recorder.cameraSearching")}</span>
+        ) : cameras.length === 0 ? (
+          <span className="field__hint">{t("recorder.cameraNone")}</span>
+        ) : null}
+        {ready && <Select<string> label={t("recorder.camera")} value={value} onChange={onPick} options={options} describedBy={isWindow && loaded ? hintId : undefined} />}
+        {isWindow && loaded && <span id={hintId} className="field__hint">{t(gone ? "recorder.windowGoneHint" : "recorder.windowHint")}</span>}
+      </div>
+    </div>
+  );
+}
 
 function Opt({
   icon,

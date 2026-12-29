@@ -7,7 +7,11 @@ Covers-through: 3ea3ae5b266122809121574c95f92e464e6c0f33
 - After publishing: app started, window shown, about 385 MB memory (limit 600).
 
 ## Half-done
-- Nothing.
+- Window as webcam, on local branch `feat/window-as-webcam`, unmerged. Recorder screen checked in the browser preview (English and German, 960x600).
+- Proven with three smoke recordings of a test window and an avatar window (`record` example): bubble shape, size, position and green screen work on export; minimising holds the last picture (re-proven on the final code with a fifth recording: held while minimised, moving after restore, full 10 s).
+- Those runs found two bugs, both fixed: export failed when the webcam track ended early; a closing webcam window left black frames. A fourth recording (window closed partway) proved both: the webcam clip is green to its last frame and the export runs (303 frames), holding that picture. Committed locally on the branch with the owner's OK; not pushed or released. Not yet tried from the app's own Record button.
+- Seen in existing code, not changed: with the webcam on and no camera ever picked, the Recorder shows the first camera but sends none, so no webcam is recorded.
+- Toolchain used here: `D:\frostcap-toolchain` (`env.ps1` as-is failed to link from this shell). The workspace build also needs `CC`/`CXX` = its `clang-cl.exe`, `AR` = `llvm-lib.exe`, `RC` = `llvm-rc.exe`; all in `D:\frostcap-tmp\env.sh`.
 
 ## Do first
 - Try the 0.4.0 installer on a clean computer.

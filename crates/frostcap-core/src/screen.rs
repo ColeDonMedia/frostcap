@@ -9,6 +9,7 @@
 //! once more at the stop position ("hold frame") so the MP4 duration matches the
 //! recording duration even if the screen was static.
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -40,6 +41,7 @@ use windows::Win32::System::WinRT::Direct3D11::{
     CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess,
 };
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
+use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindow};
 use windows::core::{IInspectable, Interface};
 
 use crate::clock;
@@ -91,6 +93,10 @@ pub struct ScreenConfig {
     pub monitors: Vec<MonitorSrc>,
     /// Canvas layout of an all-displays capture.
     pub canvas: Option<crate::canvas::Layout>,
+    /// A second capture running beside the recorded source (a window used as the
+    /// webcam): it never sets the timeline's t0, uses its own device, and ends
+    /// when its window closes.
+    pub secondary: bool,
 }
 
 /// Result of a finished screen capture.
@@ -104,6 +110,12 @@ pub struct ScreenResult {
     pub duration_hns: i64,
     /// Non-fatal problems.
     pub warnings: Vec<String>,
+    /// Output-timeline position of the first sample (hns).
+    pub first_hns: i64,
+    /// Encoded frame width.
+    pub width: u32,
+    /// Encoded frame height.
+    pub height: u32,
 }
 
 /// Startup information (encoder size + diagnostics timings in ms).
@@ -149,7 +161,52 @@ impl Src {
     }
 }
 
+/// A closing window delivers black frames before it reports being closed, so a
+/// webcam window's frames are written this much later and dropped if it closes.
+const CLOSE_HOLD: i64 = 200 * clock::HNS_PER_MS;
+
+/// Frames waiting out [`CLOSE_HOLD`], oldest first.
+struct HeldBack<T> {
+    frames: VecDeque<(i64, T)>,
+    /// The window closed: a callback still in flight must not add its frame.
+    discarded: bool,
+}
+
+impl<T> Default for HeldBack<T> {
+    fn default() -> Self {
+        Self {
+            frames: VecDeque::new(),
+            discarded: false,
+        }
+    }
+}
+
+impl<T> HeldBack<T> {
+    fn push(&mut self, pos: i64, frame: T) {
+        if !self.discarded {
+            self.frames.push_back((pos, frame));
+        }
+    }
+
+    fn discard(&mut self) {
+        self.frames.clear();
+        self.discarded = true;
+    }
+
+    fn last_pos(&self) -> Option<i64> {
+        self.frames.back().map(|f| f.0)
+    }
+
+    /// The oldest frame, once it is old enough at `now`.
+    fn take_due(&mut self, now: i64) -> Option<(i64, T)> {
+        let due = self.frames.front().is_some_and(|f| f.0 <= now - CLOSE_HOLD);
+        if due { self.frames.pop_front() } else { None }
+    }
+}
+
 struct Shared {
+    /// Set for a window used as the webcam.
+    held: Option<HeldBack<ID3D11Texture2D>>,
     writer: Option<WriterPump>,
     device: ID3D11Device,
     context: ID3D11DeviceContext,
@@ -166,6 +223,8 @@ struct Shared {
     min_interval: i64,
     error: Option<Error>,
     warnings: Vec<String>,
+    /// Position of the first sample handed to the encoder.
+    first_pos: Option<i64>,
 }
 
 // SAFETY: D3D11 objects here are used under the Mutex only, and the device is
@@ -200,15 +259,31 @@ pub(crate) fn create_device() -> Result<(ID3D11Device, ID3D11DeviceContext)> {
 
 /// Process-wide capture device (BGRA + video support). Creating a D3D11 device costs
 /// 0.3-1 s, so the app prewarms it once and every session reuses it. The device is
-/// multithread-protected; sessions never overlap. A removed/reset device is replaced.
+/// multithread-protected; sessions never overlap (a session's second capture uses
+/// its own slot). A removed/reset device is replaced.
 struct SharedDevice(ID3D11Device, ID3D11DeviceContext);
 // SAFETY: free-threaded D3D11 objects, multithread protection is enabled.
 unsafe impl Send for SharedDevice {}
 
 static SHARED_DEVICE: Mutex<Option<SharedDevice>> = Mutex::new(None);
+/// The secondary capture's device: two captures must not interleave their
+/// draw calls on one immediate context.
+static SECONDARY_DEVICE: Mutex<Option<SharedDevice>> = Mutex::new(None);
+
+fn device_slot(secondary: bool) -> &'static Mutex<Option<SharedDevice>> {
+    if secondary {
+        &SECONDARY_DEVICE
+    } else {
+        &SHARED_DEVICE
+    }
+}
 
 pub(crate) fn shared_device() -> Result<(ID3D11Device, ID3D11DeviceContext)> {
-    let mut slot = SHARED_DEVICE
+    cached_device(false)
+}
+
+fn cached_device(secondary: bool) -> Result<(ID3D11Device, ID3D11DeviceContext)> {
+    let mut slot = device_slot(secondary)
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     // SAFETY: plain getter.
@@ -252,6 +327,16 @@ pub(crate) fn create_device_with(video: bool) -> Result<(ID3D11Device, ID3D11Dev
         let _ = unsafe { mt.SetMultithreadProtected(true) };
     }
     Ok((device, context))
+}
+
+fn is_minimized(hwnd: usize) -> bool {
+    // SAFETY: plain query; a stale handle just returns false.
+    unsafe { IsIconic(HWND(hwnd as *mut _)) }.as_bool()
+}
+
+fn window_exists(hwnd: usize) -> bool {
+    // SAFETY: plain query.
+    unsafe { IsWindow(Some(HWND(hwnd as *mut _))) }.as_bool()
 }
 
 pub(crate) fn create_item(target: ScreenTarget) -> Result<GraphicsCaptureItem> {
@@ -299,6 +384,86 @@ const KEEPALIVE: i64 = 500 * clock::HNS_PER_MS;
 /// Whether a static screen needs its last frame written again at `pos`.
 fn keepalive_due(last_written: Option<i64>, pos: i64) -> bool {
     last_written.is_some_and(|t| pos - t >= KEEPALIVE)
+}
+
+/// What a secondary capture does with an arriving frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    /// Write it at this output position.
+    Write(i64),
+    /// It predates t0: keep it, so a window that never repaints still has a picture.
+    Hold,
+    /// Ignore it.
+    Drop,
+}
+
+/// `unavailable`: the window is minimised or closed.
+fn secondary_step(
+    t0: Option<i64>,
+    ts: i64,
+    mapped: Option<i64>,
+    paused: bool,
+    unavailable: bool,
+) -> Step {
+    match mapped {
+        _ if unavailable => Step::Drop,
+        Some(pos) => Step::Write(pos),
+        None if !paused && t0.is_none_or(|t0| ts < t0) => Step::Hold,
+        None => Step::Drop,
+    }
+}
+
+/// What a capture does with a frame. Only the recorded source anchors t0.
+fn frame_step(secondary: bool, timeline: &Timeline, ts: i64, unavailable: bool) -> Step {
+    if !secondary {
+        timeline.anchor(ts);
+        return timeline.map(ts).map_or(Step::Drop, Step::Write);
+    }
+    secondary_step(
+        timeline.t0(),
+        ts,
+        timeline.map(ts),
+        timeline.is_paused(),
+        unavailable,
+    )
+}
+
+/// Finalize an encoder. A secondary capture that wrote nothing is just an empty
+/// track (the recorder drops its file), not an encoder error.
+fn finalize_track(
+    secondary: bool,
+    samples: u64,
+    duration_hns: i64,
+    finalize: impl FnOnce() -> Result<()>,
+) -> Result<(u64, i64)> {
+    if secondary && samples == 0 {
+        return Ok((0, 0));
+    }
+    finalize()?;
+    Ok((samples, duration_hns))
+}
+
+fn stopped_early(secondary: bool, error: &str) -> String {
+    let what = if secondary {
+        "the picture"
+    } else {
+        "recording"
+    };
+    format!("{what} stopped early: {error}")
+}
+
+/// Where the periodic tick of a secondary capture writes the latest frame, if at all.
+fn secondary_tick_at(closed: bool, last_written: Option<i64>, pos: i64) -> Option<i64> {
+    match last_written {
+        _ if closed => None,
+        None => Some(0),
+        last => keepalive_due(last, pos).then_some(pos),
+    }
+}
+
+/// The stop position for the hold frame: none once a secondary capture's window closed.
+fn hold_frame_end(secondary: bool, closed: bool, end: Option<i64>) -> Option<i64> {
+    end.filter(|_| !(secondary && closed))
 }
 
 /// Source box for the copy: crop (or full frame) intersected with the content.
@@ -397,6 +562,9 @@ impl Shared {
             let dur = w.config().frame_hns();
             queued = w.write_texture(&out, pos, dur, block)?;
         }
+        if queued {
+            self.first_pos.get_or_insert(pos.max(0));
+        }
         self.last_tex = Some(out);
         // A dropped canvas snapshot must be retried by tick(); a single-display frame is
         // repeated by the keepalive, so it needs no flag.
@@ -452,10 +620,38 @@ impl Shared {
             self.dirty = true;
             return self.snapshot(pos, false);
         }
-        let last = self.writer.as_ref().and_then(WriterPump::last_time);
+        let waiting = self.held.as_ref().and_then(HeldBack::last_pos);
+        let last = waiting.or_else(|| self.writer.as_ref().and_then(WriterPump::last_time));
         if throttled(last, pos, self.min_interval) {
             return Ok(());
         }
+        let Some(out) = self.compose(tex, content, src.hdr)? else {
+            return Ok(());
+        };
+        match self.held.as_mut() {
+            Some(held) => {
+                held.push(pos, out);
+                self.release(pos, false)
+            }
+            None => self.write(out, pos, false),
+        }
+    }
+
+    /// Write the held-back frames that are old enough at `now`.
+    fn release(&mut self, now: i64, block: bool) -> Result<()> {
+        while let Some((pos, tex)) = self.held.as_mut().and_then(|h| h.take_due(now)) {
+            self.write(tex, pos, block)?;
+        }
+        Ok(())
+    }
+
+    /// A single-source frame as an encoder-sized texture.
+    fn compose(
+        &mut self,
+        tex: &ID3D11Texture2D,
+        content: SizeInt32,
+        hdr: HdrInfo,
+    ) -> Result<Option<ID3D11Texture2D>> {
         let out = new_texture(&self.device, self.width, self.height)?;
         let Some(b) = source_box(
             self.crop,
@@ -464,7 +660,7 @@ impl Shared {
             self.width,
             self.height,
         ) else {
-            return Ok(());
+            return Ok(None);
         };
         let (dst_x, dst_y) = match self.crop {
             Some(c) => (
@@ -484,13 +680,30 @@ impl Shared {
             &out,
             (dst_x, dst_y),
             None,
-            src.hdr,
+            hdr,
         )?;
-        self.write(out, pos, false)
+        Ok(Some(out))
+    }
+
+    /// Tick of a secondary capture: write the held frame first, then keep it alive.
+    fn secondary_tick(&mut self, pos: i64, closed: bool) -> Result<()> {
+        if closed && let Some(held) = self.held.as_mut() {
+            held.discard();
+        }
+        self.release(pos, false)?;
+        // A repeat must not jump ahead of frames still waiting.
+        if self.held.as_ref().and_then(HeldBack::last_pos).is_some() {
+            return Ok(());
+        }
+        let last = self.writer.as_ref().and_then(WriterPump::last_time);
+        match (secondary_tick_at(closed, last, pos), self.last_tex.clone()) {
+            (Some(at), Some(tex)) => self.write(tex, at, false),
+            _ => Ok(()),
+        }
     }
 
     /// Write the hold frame and finalize. Returns (samples, duration_hns).
-    fn finish(&mut self, end_pos: Option<i64>) -> Result<(u64, i64)> {
+    fn finish(&mut self, end_pos: Option<i64>, secondary: bool) -> Result<(u64, i64)> {
         // All displays: changes not yet written (throttled) go out before the hold frame.
         if self.dirty
             && let Some(end) = end_pos
@@ -517,8 +730,7 @@ impl Shared {
         }
         let duration = w.last_time().map_or(0, |t| t + dur);
         let samples = w.samples();
-        w.finish()?;
-        Ok((samples, duration))
+        finalize_track(secondary, samples, duration, || w.finish())
     }
 }
 
@@ -858,7 +1070,7 @@ fn run_owner(
 ) -> Result<ScreenResult> {
     let setup = (|| -> Result<_> {
         let t = Instant::now();
-        let (device, context) = shared_device()?;
+        let (device, context) = cached_device(cfg.secondary)?;
         let dxgi: IDXGIDevice = device.cast()?;
         // SAFETY: valid DXGI device.
         let inspectable: IInspectable = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi) }?;
@@ -985,6 +1197,7 @@ fn run_owner(
             writer: Some(WriterPump::new(writer)?),
             device: device.clone(),
             context,
+            held: cfg.secondary.then(HeldBack::default),
             last_tex: None,
             srcs,
             canvas: None,
@@ -996,6 +1209,7 @@ fn run_owner(
             min_interval,
             error: None,
             warnings,
+            first_pos: None,
         };
         if let Some(c) = canvas {
             shared.clear(&c)?; // monitor gaps stay black
@@ -1009,6 +1223,11 @@ fn run_owner(
                 Direct3D11CaptureFramePool,
                 IInspectable,
             >::new({
+                let secondary = match cfg.target {
+                    ScreenTarget::Window(h) if cfg.secondary => Some(h),
+                    _ => None,
+                };
+                let closed = closed.clone();
                 let (shared, timeline, frames, rt_device, fault) = (
                     shared.clone(),
                     timeline.clone(),
@@ -1023,32 +1242,39 @@ fn run_owner(
                     let frame = pool.TryGetNextFrame()?;
                     let ts = frame.SystemRelativeTime()?.Duration;
                     let content = frame.ContentSize()?;
-                    timeline.anchor(ts);
+                    let iconic = secondary.is_some_and(is_minimized);
+                    let unavailable = iconic || closed.load(Ordering::Relaxed);
+                    let step = frame_step(secondary.is_some(), &timeline, ts, unavailable);
                     let mut s = shared
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner);
-                    if s.writer.is_some()
-                        && s.error.is_none()
-                        && let Some(pos) = timeline.map(ts)
-                    {
+                    if s.writer.is_some() && s.error.is_none() && step != Step::Drop {
                         let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
                         // SAFETY: WGC surfaces are DXGI-backed D3D11 textures.
                         let tex: ID3D11Texture2D = unsafe { access.GetInterface() }?;
-                        match s.on_frame(idx, &tex, content, pos) {
-                            Ok(()) => {
+                        let done = match step {
+                            Step::Write(pos) => s.on_frame(idx, &tex, content, pos).map(|()| {
                                 frames.fetch_add(1, Ordering::Relaxed);
+                            }),
+                            _ => {
+                                let hdr = s.srcs[idx].hdr;
+                                s.compose(&tex, content, hdr).map(|out| {
+                                    s.last_tex = out.or(s.last_tex.take());
+                                })
                             }
-                            Err(e) => {
-                                if let Ok(mut f) = fault.lock() {
-                                    *f = Some(Error::Coded(e.to_payload()));
-                                }
-                                s.error = Some(e);
+                        };
+                        if let Err(e) = done {
+                            if let Ok(mut f) = fault.lock() {
+                                *f = Some(Error::Coded(e.to_payload()));
                             }
+                            s.error = Some(e);
                         }
                     }
                     let src = &mut s.srcs[idx];
-                    if content.Width != src.pool_size.Width
-                        || content.Height != src.pool_size.Height
+                    // A minimised window may report a placeholder size: keep the pool.
+                    if !iconic
+                        && (content.Width != src.pool_size.Width
+                            || content.Height != src.pool_size.Height)
                     {
                         src.pool_size = content;
                         let format = src.format();
@@ -1112,6 +1338,13 @@ fn run_owner(
     while let Err(mpsc::RecvTimeoutError::Timeout) =
         stop_rx.recv_timeout(Duration::from_millis(250))
     {
+        // `Closed` is not the only sign: the handle may simply stop being a window.
+        if let ScreenTarget::Window(h) = cfg.target
+            && cfg.secondary
+            && !window_exists(h)
+        {
+            closed.store(true, Ordering::Relaxed);
+        }
         let Some(pos) = timeline.map(clock::now_hns()) else {
             continue;
         };
@@ -1119,7 +1352,11 @@ fn run_owner(
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if s.error.is_none()
-            && let Err(e) = s.tick(pos)
+            && let Err(e) = if cfg.secondary {
+                s.secondary_tick(pos, closed.load(Ordering::Relaxed))
+            } else {
+                s.tick(pos)
+            }
         {
             if let Ok(mut f) = fault.lock() {
                 *f = Some(Error::Coded(e.to_payload()));
@@ -1144,18 +1381,41 @@ fn run_owner(
     let mut s = shared
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if matches!(cfg.target, ScreenTarget::Window(h) if cfg.secondary && !window_exists(h)) {
+        closed.store(true, Ordering::Relaxed);
+    }
+    let closed = closed.load(Ordering::Relaxed);
+    let end = timeline.position(stop_now);
+    if closed && let Some(held) = s.held.as_mut() {
+        held.discard();
+    } else if s.error.is_none()
+        && let Err(e) = s.release(i64::MAX, true)
+    {
+        s.error = Some(e);
+    }
+    // A short recording of a still window may not have ticked yet.
+    if cfg.secondary
+        && s.error.is_none()
+        && end.is_some()
+        && s.first_pos.is_none()
+        && let Err(e) = s.secondary_tick(0, closed)
+    {
+        s.error = Some(e);
+    }
     let mut warnings = std::mem::take(&mut s.warnings);
-    if closed.load(Ordering::Relaxed) {
+    // The recorder words the secondary capture's own warning.
+    if closed && !cfg.secondary {
         warnings.push("the captured window or display was closed during recording".into());
     }
     let frame_error = s.error.take();
-    let finish = s.finish(timeline.position(stop_now));
+    let finish = s.finish(hold_frame_end(cfg.secondary, closed, end), cfg.secondary);
     // finish() records an encoder error found while draining; report it like a frame error.
     let frame_error = frame_error.or_else(|| s.error.take());
+    let (first_hns, width, height) = (s.first_pos.unwrap_or(0), s.width, s.height);
     drop(s);
     if let Some(e) = frame_error {
         // Keep what was written if possible, but report the failure.
-        warnings.push(format!("recording stopped early: {e}"));
+        warnings.push(stopped_early(cfg.secondary, &e.to_string()));
         if finish.is_err() {
             return Err(e);
         }
@@ -1166,12 +1426,109 @@ fn run_owner(
         samples,
         duration_hns,
         warnings,
+        first_hns,
+        width,
+        height,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_secondary_capture_keeps_the_frame_that_arrived_before_t0() {
+        use Step::{Drop, Hold, Write};
+        // (t0, ts, mapped, paused, unavailable)
+        assert_eq!(secondary_step(None, 5, None, false, false), Hold);
+        assert_eq!(secondary_step(Some(10), 5, None, false, false), Hold);
+        assert_eq!(
+            secondary_step(Some(10), 15, Some(5), false, false),
+            Write(5)
+        );
+        // Nothing seen during a pause, or while minimised or closed, is recorded.
+        assert_eq!(secondary_step(Some(10), 15, None, true, false), Drop);
+        assert_eq!(secondary_step(Some(10), 5, None, true, false), Drop);
+        assert_eq!(secondary_step(Some(10), 15, None, false, false), Drop);
+        assert_eq!(secondary_step(Some(10), 15, Some(5), false, true), Drop);
+        assert_eq!(secondary_step(None, 5, None, false, true), Drop);
+    }
+
+    #[test]
+    fn webcam_window_frames_wait_long_enough_to_be_thrown_away_on_close() {
+        let ms = clock::HNS_PER_MS;
+        let mut held = HeldBack::default();
+        held.push(100 * ms, 'a');
+        held.push(133 * ms, 'b');
+        assert_eq!(held.last_pos(), Some(133 * ms));
+        assert_eq!(held.take_due(299 * ms), None);
+        assert_eq!(held.take_due(300 * ms), Some((100 * ms, 'a')));
+        assert_eq!(held.take_due(300 * ms), None);
+        // At a normal stop everything still waiting is written.
+        assert_eq!(held.take_due(i64::MAX), Some((133 * ms, 'b')));
+        assert_eq!(held.last_pos(), None);
+    }
+
+    #[test]
+    fn a_closed_webcam_window_writes_nothing_more_even_from_a_late_callback() {
+        let mut held = HeldBack::default();
+        held.push(0, 'a');
+        held.discard();
+        held.push(1, 'b');
+        assert_eq!(held.last_pos(), None);
+        assert_eq!(held.take_due(i64::MAX), None);
+    }
+
+    #[test]
+    fn a_secondary_capture_writes_its_held_frame_and_stops_when_closed() {
+        let ms = clock::HNS_PER_MS;
+        assert_eq!(secondary_tick_at(false, None, 200 * ms), Some(0));
+        assert_eq!(secondary_tick_at(false, Some(0), 200 * ms), None);
+        assert_eq!(secondary_tick_at(false, Some(0), 600 * ms), Some(600 * ms));
+        assert_eq!(secondary_tick_at(true, None, 200 * ms), None);
+        assert_eq!(secondary_tick_at(true, Some(0), 600 * ms), None);
+        // The hold frame at stop is skipped only when the webcam window is gone.
+        assert_eq!(hold_frame_end(true, true, Some(9)), None);
+        assert_eq!(hold_frame_end(true, false, Some(9)), Some(9));
+        assert_eq!(hold_frame_end(false, true, Some(9)), Some(9));
+    }
+
+    #[test]
+    fn a_secondary_frame_never_sets_t0() {
+        let t = Timeline::default();
+        assert_eq!(frame_step(true, &t, 5, false), Step::Hold);
+        assert_eq!(t.t0(), None);
+        assert_eq!(frame_step(false, &t, 100, false), Step::Write(0));
+        assert_eq!(t.t0(), Some(100));
+        assert_eq!(frame_step(true, &t, 130, false), Step::Write(30));
+        assert_eq!(frame_step(true, &t, 140, true), Step::Drop);
+    }
+
+    #[test]
+    fn an_empty_secondary_track_is_not_an_encoder_error() {
+        let fail = || Err(Error::Capture("no samples were written".into()));
+        assert_eq!(finalize_track(true, 0, 0, fail).unwrap(), (0, 0));
+        assert!(finalize_track(false, 0, 0, fail).is_err());
+        assert!(finalize_track(true, 2, 9, fail).is_err());
+        assert_eq!(finalize_track(true, 2, 9, || Ok(())).unwrap(), (2, 9));
+    }
+
+    #[test]
+    fn a_secondary_capture_error_does_not_read_as_the_recording_stopping() {
+        assert_eq!(
+            stopped_early(false, "boom"),
+            "recording stopped early: boom"
+        );
+        assert_eq!(
+            stopped_early(true, "boom"),
+            "the picture stopped early: boom"
+        );
+    }
+
+    #[test]
+    fn the_secondary_capture_has_its_own_device_slot() {
+        assert!(!std::ptr::eq(device_slot(false), device_slot(true)));
+    }
 
     #[test]
     #[ignore = "needs a D3D11 GPU"]
@@ -1282,6 +1639,7 @@ mod tests {
                 border: true,
                 monitors: vec![],
                 canvas: None,
+                secondary: false,
             },
             tl,
         )

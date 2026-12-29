@@ -5,9 +5,12 @@
 //! cargo run -p frostcap-core --example record -- [seconds] [flags]
 //!   --notepad    launch Notepad and record its window (never injects input;
 //!                type into it yourself to check key capture)
+//!   --window <W>  record only that window and log no keys (W as for --webcam-window)
 //!   --region     record the centre quarter of the primary monitor
 //!   --pause      pause for 1 s in the middle (gap must be removed)
 //!   --webcam     also record the default camera (warns if none)
+//!   --webcam-window <W>  record a window as the webcam instead; W is part of its
+//!                title or `window:<hwnd>:<pid>` (never opens a camera)
 //!   --mic --system   record audio
 //!   --crash-after-ms N   abort the process mid-recording (crash simulation)
 //!   --recover-latest     recover the newest smoke recording and inspect its media
@@ -70,7 +73,8 @@ fn main() {
 
     recorder::ensure_dpi_awareness();
     let t = Instant::now();
-    let list = sources::list_sources(true).expect("list sources");
+    // Window-only runs take no thumbnails, so nothing else on the screen is captured.
+    let list = sources::list_sources(!flag("--window")).expect("list sources");
     let with_thumbs = list
         .sources
         .iter()
@@ -116,6 +120,15 @@ fn main() {
             hwnd: w.hwnd,
             pid: Some(w.pid),
         }
+    } else if let Some(i) = args.iter().position(|a| a == "--window") {
+        let value =
+            sources::window_webcam_value(args.get(i + 1).map_or("", String::as_str), &list.windows)
+                .expect("--window");
+        let mut ids = value.split(':').skip(1);
+        CaptureSource::Window {
+            hwnd: ids.next().and_then(|v| v.parse().ok()).expect("hwnd"),
+            pid: ids.next().and_then(|v| v.parse().ok()),
+        }
     } else if flag("--all") {
         CaptureSource::AllDisplays
     } else if flag("--region") {
@@ -140,8 +153,18 @@ fn main() {
     let mut opts = RecordOptions::new(source);
     opts.mic = flag("--mic");
     opts.system_audio = flag("--system");
-    opts.keys = KeyCapture::All;
-    opts.webcam = flag("--webcam").then(|| "default".to_owned());
+    opts.keys = if flag("--window") {
+        KeyCapture::Off
+    } else {
+        KeyCapture::All
+    };
+    opts.webcam = match args.iter().position(|a| a == "--webcam-window") {
+        Some(i) => Some(
+            sources::window_webcam_value(args.get(i + 1).map_or("", String::as_str), &list.windows)
+                .expect("--webcam-window"),
+        ),
+        None => flag("--webcam").then(|| "default".to_owned()),
+    };
     let t = Instant::now();
     let mut session = RecordingSession::start(opts, &dir).expect("start recording");
     let timings = session.timings();

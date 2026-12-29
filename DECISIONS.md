@@ -43,3 +43,10 @@ One line per decision: what, and why.
 - **A cutout with no background has no bubble, border or shadow.** Blur keeps the colour behind a person (it stays grey for green screen).
 - **Soft edge between 0.35 and 0.65. No smoothing over time:** it barely reduced flicker.
 - **A failed preview mask shows the normal bubble and one message;** switching off and on retries.
+
+## 2026-12-29 — A window as the webcam picture
+
+- **The window is captured like the screen and written to the normal webcam track**, so every webcam control works and the project format is unchanged.
+- **A real camera is never used in place of a missing window.** Turning a camera on unasked is worse than no webcam.
+- **Window frames are written 200 ms late and dropped if the window closes**, because Windows delivers black frames while a window is closing. Minimising holds the last picture.
+- **No see-through background.** The green screen removes the app's flat colour.

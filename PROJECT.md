@@ -26,6 +26,7 @@ See DECISIONS.md.
 ## Current state
 - Released builds: recording, editing, export, 21 interface languages, built-in AI connector (`--mcp`).
 - 0.4.0 (released 2026-12-23): ready-made and animated shapes, crop after recording, and webcam backgrounds without a green screen (Google's on-device model). Webcam backgrounds were tried in the built app on a real clip, preview and export; the shapes and crop screens were not. Not tried in an installed copy.
+- Unreleased, on branch `feat/window-as-webcam`: an open app window can be the webcam picture (`window:<hwnd>:<pid>`), never falling back to a camera. Covered by unit and UI tests and short real recordings through the `record` example, not yet through the app's own Recorder screen. Those runs showed the last picture held while the window was closed or minimised, and moving again after restore.
 
 ## Known problems
 - Person finder: hard straight edge where you reach the camera frame's edge, slight halo in blur, shimmer on close-ups and an arm pointed at the camera. Exports are slower.
@@ -34,6 +35,13 @@ See DECISIONS.md.
 - On a very small crop, full-strength blur is weaker than on the uncropped picture.
 - Translations are not checked by native speakers.
 - The installer has not been tried on a clean computer.
+- Window as webcam (unreleased): stopping the window capture waits for its thread with no time limit.
+- Window as webcam: the webcam picture may miss the opening second of the recording.
+- Window as webcam: if the webcam track ends early (window closed), export freezes its last frame.
+- Window as webcam: on a still window, a change painted during a pause is dropped.
+- Window as webcam: with window titles off, several windows of one app are told apart only by number.
+- Window as webcam: a slow close, or pressing Stop while the window is closing, can still leave black frames.
+- Window as webcam: a recovered recording places the window webcam at the start, so it can play early.
 
 ## Data inventory
 No personal data is collected. Recordings and projects stay on the user's PC, and the app makes no network calls.

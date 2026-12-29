@@ -17,7 +17,7 @@ export interface Settings {
   outputFolder: string;
   fps: number;
   webcam: boolean;
-  /** Camera id from list_cameras, null = default. */
+  /** Camera id from list_cameras or `window:<hwnd>:<pid>`; null = nothing picked. */
   camera: string | null;
   mic: boolean;
   systemAudio: boolean;

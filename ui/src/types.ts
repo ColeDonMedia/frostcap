@@ -54,7 +54,7 @@ export interface StartRecordingOptions {
   systemAudio: boolean;
   /** Key capture mode (privacy: default off). */
   keys: WireKeyCapture;
-  /** Camera id from list_cameras, `default`, or null for no webcam. */
+  /** Camera id from list_cameras, `default`, `window:<hwnd>:<pid>`, or null for no webcam. */
   camera: string | null;
   /** Record window titles (privacy opt-in; backend default off). */
   windowTitles?: boolean;

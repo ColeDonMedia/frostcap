@@ -1628,7 +1628,7 @@ impl Project {
     }
 
     /// Privacy scrub: drop all key events and/or blank every window title
-    /// (focus track and, for window sources, the source name).
+    /// (focus track, webcam track name and, for window sources, the source name).
     pub fn scrub(&mut self, keys: bool, titles: bool) {
         if keys {
             self.tracks.keys.clear();
@@ -1640,6 +1640,10 @@ impl Project {
             }
             if self.source.kind == SourceKind::Window {
                 self.source.name = "Window".into();
+            }
+            // May be the title of a window used as the webcam.
+            if let Some(w) = &mut self.media.webcam_video {
+                w.name = "Webcam".into();
             }
         }
     }
@@ -1932,6 +1936,27 @@ pub mod samples {
 mod tests {
     use super::samples::sample;
     use super::*;
+
+    #[test]
+    fn scrubbing_titles_also_blanks_the_webcam_track_name() {
+        // A window used as the webcam stores its title here.
+        let mut p = sample();
+        p.media.webcam_video = Some(VideoTrack {
+            file: "webcam.mp4".into(),
+            name: "Secret chat - Avatar".into(),
+            width: 640,
+            height: 360,
+            offset_ms: 0,
+            duration_ms: 10,
+        });
+        p.scrub(true, false);
+        assert_eq!(
+            p.media.webcam_video.as_ref().unwrap().name,
+            "Secret chat - Avatar"
+        );
+        p.scrub(false, true);
+        assert_eq!(p.media.webcam_video.as_ref().unwrap().name, "Webcam");
+    }
 
     fn tmp_dir() -> PathBuf {
         let base = std::env::var_os("CARGO_TARGET_DIR")

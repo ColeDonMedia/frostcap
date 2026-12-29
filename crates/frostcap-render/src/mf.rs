@@ -461,7 +461,12 @@ impl VideoReader {
             // Establish the time origin (first frame) before jumping.
             let _ = self.read()?;
         }
-        let pos = (t + self.first_pts.unwrap_or(0)).max(0);
+        let mut pos = t + self.first_pts.unwrap_or(0);
+        if self.duration > 0 {
+            // Media Foundation refuses a position past the end.
+            pos = pos.min(self.duration - 1_000_000);
+        }
+        let pos = pos.max(0);
         let pv = PROPVARIANT {
             Anonymous: PROPVARIANT_0 {
                 Anonymous: ManuallyDrop::new(PROPVARIANT_0_0 {

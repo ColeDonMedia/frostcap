@@ -453,6 +453,76 @@ fn resolve_monitor(m: &Monitor, crop: Option<Rect>) -> Result<ResolvedSource> {
     })
 }
 
+/// What the webcam picture is taken from, parsed from the wire value of
+/// `RecordOptions::webcam`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WebcamChoice {
+    /// No webcam.
+    Off,
+    /// The first camera (`"default"` or empty).
+    DefaultCamera,
+    /// A camera id from `list_cameras`.
+    Camera(String),
+    /// An open application window (`window:<hwnd>:<pid>`).
+    Window {
+        /// Window handle.
+        hwnd: u64,
+        /// Process that owned it when it was picked.
+        pid: u32,
+    },
+}
+
+impl WebcamChoice {
+    /// Parse the wire value. Anything that looks like a window choice but is not
+    /// exactly `window:<hwnd>:<pid>` is an error, never a camera.
+    pub fn parse(value: Option<&str>) -> Result<Self> {
+        let Some(v) = value else {
+            return Ok(Self::Off);
+        };
+        if matches!(v, "" | "default") {
+            return Ok(Self::DefaultCamera);
+        }
+        if !v.trim_start().to_ascii_lowercase().starts_with("window") {
+            return Ok(Self::Camera(v.to_owned()));
+        }
+        let number = |s: &str| {
+            s.bytes()
+                .all(|b| b.is_ascii_digit())
+                .then(|| s.parse::<u64>().ok())
+                .flatten()
+                .filter(|&n| n > 0)
+        };
+        v.strip_prefix("window:")
+            .and_then(|rest| rest.split_once(':'))
+            .and_then(|(hwnd, pid)| {
+                Some(Self::Window {
+                    hwnd: number(hwnd)?,
+                    pid: u32::try_from(number(pid)?).ok()?,
+                })
+            })
+            .ok_or_else(|| Error::Invalid("malformed webcam window value".into()))
+    }
+}
+
+/// The webcam value for a window named by `arg`: a full `window:<hwnd>:<pid>`
+/// value, or part of the title of exactly one open window.
+pub fn window_webcam_value(arg: &str, windows: &[WindowInfo]) -> Result<String> {
+    if matches!(WebcamChoice::parse(Some(arg))?, WebcamChoice::Window { .. }) {
+        return Ok(arg.to_owned());
+    }
+    let needle = arg.to_lowercase();
+    let mut found = windows
+        .iter()
+        .filter(|w| !needle.is_empty() && w.title.to_lowercase().contains(&needle));
+    match (found.next(), found.next()) {
+        (Some(w), None) => Ok(format!("window:{}:{}", w.hwnd, w.pid)),
+        (None, _) => Err(Error::SourceNotFound(format!("no window titled {arg:?}"))),
+        _ => Err(Error::Invalid(format!(
+            "several windows are titled {arg:?}"
+        ))),
+    }
+}
+
 pub(crate) fn resolve(source: &CaptureSource) -> Result<ResolvedSource> {
     match source {
         CaptureSource::AllDisplays => {
@@ -540,6 +610,77 @@ pub(crate) fn resolve(source: &CaptureSource) -> Result<ResolvedSource> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_is_picked_by_exactly_one_title_or_by_its_full_value() {
+        let w = |hwnd, title: &str| WindowInfo {
+            hwnd,
+            pid: 4,
+            title: title.into(),
+            process_name: String::new(),
+            bounds: Rect {
+                x: 0,
+                y: 0,
+                width: 10,
+                height: 10,
+            },
+        };
+        let open = [w(1, "My Avatar"), w(2, "Notes"), w(3, "Notes 2")];
+        let pick = |a| window_webcam_value(a, &open);
+        assert_eq!(pick("avatar").unwrap(), "window:1:4");
+        assert_eq!(pick("window:9:8").unwrap(), "window:9:8");
+        for bad in ["notes", "missing", "", "window:9", "default"] {
+            assert!(pick(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn webcam_choice_parses_every_form() {
+        use WebcamChoice as W;
+        let parse = |v| WebcamChoice::parse(v).unwrap();
+        assert_eq!(parse(None), W::Off);
+        assert_eq!(parse(Some("default")), W::DefaultCamera);
+        assert_eq!(parse(Some("")), W::DefaultCamera);
+        assert_eq!(
+            parse(Some(r"\\?\usb#vid_1")),
+            W::Camera(r"\\?\usb#vid_1".into())
+        );
+        assert_eq!(
+            parse(Some("window:65812:4242")),
+            W::Window {
+                hwnd: 65812,
+                pid: 4242
+            }
+        );
+    }
+
+    #[test]
+    fn a_malformed_window_value_never_becomes_a_camera() {
+        for v in [
+            "window",
+            "window:",
+            "window:1",
+            "window:1:",
+            "window::2",
+            "window:0:2",
+            "window:1:0",
+            "window:1:2:3",
+            "window:a:2",
+            "window:1:b",
+            "window:-1:2",
+            "window:+1:2",
+            "window:1:4294967296",
+            "window:18446744073709551616:1",
+            "Window:1:2",
+            "WINDOW:1:2",
+            " window:1:2",
+            "window:1:2 ",
+            "window: 1:2",
+            "windows:1:2",
+        ] {
+            assert!(WebcamChoice::parse(Some(v)).is_err(), "{v:?}");
+        }
+    }
 
     #[test]
     fn ids_roundtrip() {

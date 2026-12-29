@@ -24,6 +24,7 @@
 **Record**
 - Record a whole monitor, all monitors at once, a single window, or a region you draw, with a 3-2-1 countdown. The yellow Windows capture border can be turned off (Frostcap asks to confirm).
 - Frostcap's own windows are hidden from your recordings. HDR monitors are tone-mapped to normal SDR video.
+- Use an open app window (for example an avatar app) as the webcam picture instead of a camera. There is no see-through channel: give the app a flat background and remove it with the green screen (pick the app's background colour from the preview; turn the bubble shadow down to remove the disc behind it).
 - Webcam, microphone and system audio, each on its own track, all on one clock (with drift correction for long sessions).
 - Start now or schedule a start in 1 to 60 minutes, and stop automatically after a time limit.
 - Pause and resume (paused spans are cut from every track). Global hotkeys: Ctrl+Alt+Shift+R start/stop, Ctrl+Alt+Shift+P pause (configurable).
