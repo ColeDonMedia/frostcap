@@ -124,7 +124,8 @@ export const useRecording = create<RecState>((set, get) => ({
           mic: s.mic,
           systemAudio: s.systemAudio,
           keys: s.keyCapture,
-          camera: s.webcam ? s.camera : null,
+          // Nothing picked: the picker shows the first camera, so record that one.
+          camera: s.webcam ? (s.camera ?? "default") : null,
           windowTitles: s.captureTitles,
         });
         set({ phase: "recording", elapsedMs: 0, capturingKeys: s.keyCapture !== "off" });

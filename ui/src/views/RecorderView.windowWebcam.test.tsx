@@ -99,6 +99,14 @@ describe("window as webcam", () => {
     expect(calls.find((c) => c.cmd === "start_recording")!.args.webcam).toBe(saved);
   });
 
+  it("records the first camera when it is shown but was never picked", async () => {
+    await open({});
+    expect(select().value).toBe("cam-1");
+    await act(async () => useRecording.getState().start(LIST_SOURCE));
+    // "default" is the first camera in the list, the one on screen.
+    expect(calls.find((c) => c.cmd === "start_recording")!.args.webcam).toBe("default");
+  });
+
   it("does not call a saved window gone before the windows are listed", async () => {
     await open({ camera: "window:11:100" }, CAMS, new Promise(() => {}));
     expect(panel().textContent).not.toContain("closed or minimised");
