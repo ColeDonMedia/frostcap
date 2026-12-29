@@ -3,14 +3,14 @@ Covers-through: eef36b3e6a2d61aa25c98a48d11fc72952e80435
 
 ## Done
 - 0.4.0 released (PR 29 merged as 3ea3ae5, tag `v0.4.0`).
-- On local branch `feat/window-as-webcam` (not pushed, merged or released): window as webcam (e7fe184), and the shown first camera is now recorded when none was picked (eef36b3).
+- Merged into local `main` 2026-12-29 at the owner's request (not pushed or released): window as webcam (e7fe184), and the shown first camera is now recorded when none was picked (eef36b3).
 
 ## Half-done
 - Neither change was tried from the app's own Record button. The window webcam was proven with short recordings through the `record` example; the camera fix only by a UI test (546 UI tests pass).
 - Toolchain: `D:\frostcap-toolchain`; build env in `D:\frostcap-tmp\env.sh` (`env.ps1` as-is failed to link from this shell).
 
 ## Do first
-- Try the branch in the app, then merge it.
+- Try both changes in the app before any release.
 - Try the 0.4.0 installer on a clean computer.
 - `feat/background-blur` is superseded by PR 29: do not push it.
 

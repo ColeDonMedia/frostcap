@@ -26,8 +26,8 @@ See DECISIONS.md.
 ## Current state
 - Released builds: recording, editing, export, 21 interface languages, built-in AI connector (`--mcp`).
 - 0.4.0 (released 2026-12-23): ready-made and animated shapes, crop after recording, and webcam backgrounds without a green screen (Google's on-device model). Webcam backgrounds were tried in the built app on a real clip, preview and export; the shapes and crop screens were not. Not tried in an installed copy.
-- Unreleased, on branch `feat/window-as-webcam`: an open app window can be the webcam picture (`window:<hwnd>:<pid>`), never falling back to a camera. Covered by unit and UI tests and short real recordings through the `record` example, not yet through the app's own Recorder screen. Those runs showed the last picture held while the window was closed or minimised, and moving again after restore.
-- Same branch (eef36b3): with the webcam on and no camera ever picked, the Recorder sends `default`, which is the first camera, the one on screen. Proven by a UI test; no real camera was opened.
+- Unreleased, merged into local `main` (not pushed): an open app window can be the webcam picture (`window:<hwnd>:<pid>`), never falling back to a camera. Covered by unit and UI tests and short real recordings through the `record` example, not yet through the app's own Recorder screen. Those runs showed the last picture held while the window was closed or minimised, and moving again after restore.
+- Also unreleased (eef36b3): with the webcam on and no camera ever picked, the Recorder sends `default`, which is the first camera, the one on screen. Proven by a UI test; no real camera was opened.
 
 ## Known problems
 - Person finder: hard straight edge where you reach the camera frame's edge, slight halo in blur, shimmer on close-ups and an arm pointed at the camera. Exports are slower.
@@ -54,6 +54,6 @@ TODO
 TODO
 
 ## Next steps
-0. Try `feat/window-as-webcam` from the app's own Record button, then merge it.
+0. Try the window webcam from the app's own Record button before releasing.
 1. Look at the shapes and crop screens in a running app.
 2. Try the 0.4.0 installer on a clean computer.
