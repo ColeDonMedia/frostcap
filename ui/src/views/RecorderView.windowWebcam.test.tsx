@@ -26,7 +26,7 @@ async function open(settings: { camera?: string | null; captureTitles?: boolean 
     calls.push({ cmd, args });
     if (cmd === "list_sources") return (typeof list === "function" ? list() : list) as never;
     if (cmd === "pick_region") return { monitorId: "m", rect: { x: 0, y: 0, width: 4, height: 4 }, screenRect: { x: 0, y: 0, width: 4, height: 4 } } as never;
-    if (cmd === "list_cameras") return cameras as never;
+    if (cmd === "list_cameras") return (Array.isArray(cameras) ? [...cameras] : cameras) as never;
     if (cmd === "list_recent_projects") return [] as never;
     if (cmd === "start_recording") return { projectDir: "C:\\v\\x.frostcap" } as never;
     return null as never;
@@ -103,8 +103,73 @@ describe("window as webcam", () => {
     await open({});
     expect(select().value).toBe("cam-1");
     await act(async () => useRecording.getState().start(LIST_SOURCE));
-    // "default" is the first camera in the list, the one on screen.
-    expect(calls.find((c) => c.cmd === "start_recording")!.args.webcam).toBe("default");
+    // That camera's own id, so a list that changed since cannot swap in another one.
+    expect(calls.find((c) => c.cmd === "start_recording")!.args.webcam).toBe("cam-1");
+  });
+
+  const sent = async () => {
+    await act(async () => useRecording.getState().start(LIST_SOURCE));
+    return calls.filter((c) => c.cmd === "start_recording").at(-1)!.args.webcam;
+  };
+
+  // Built inside the test: a promise rejected at collection time is unhandled.
+  it.each([
+    ["no camera", () => []],
+    ["a list that fails", () => Promise.reject(new Error("old backend"))],
+    ["a list still loading", () => new Promise(() => {})],
+  ])("records no camera when none is shown (%s)", async (_, cameras) => {
+    await open({}, cameras() as unknown[]);
+    expect(await sent()).toBeNull();
+    expect(panel().textContent).toContain("No webcam will be recorded");
+  });
+
+  it("lists cameras again on focus, so a plugged-in camera is shown before it is recorded", async () => {
+    const cameras: unknown[] = [];
+    await open({}, cameras);
+    cameras.splice(0, cameras.length, ...CAMS);
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    await flush(20);
+    expect(select().value).toBe("cam-1");
+    expect(await sent()).toBe("cam-1");
+  });
+
+  it("sends the camera that was shown after leaving the screen, even if the list has changed", async () => {
+    const cameras: unknown[] = [...CAMS];
+    await open({}, cameras);
+    r!.unmount();
+    r = null;
+    cameras.splice(0, cameras.length, { id: "cam-2", name: "Other Camera" });
+    expect(await sent()).toBe("cam-1");
+  });
+
+  it("lists cameras again when the webcam is switched back on", async () => {
+    const cameras: unknown[] = [...CAMS];
+    await open({}, cameras);
+    const webcam = (on: boolean) => act(async () => useApp.setState({ settings: { ...useApp.getState().settings, webcam: on } }));
+    await webcam(false);
+    cameras.splice(0, cameras.length, { id: "cam-2", name: "Other Camera" });
+    await webcam(true);
+    await flush(20);
+    expect(select().value).toBe("cam-2");
+  });
+
+  it("does not call a saved camera gone when the list could not be read", async () => {
+    await open({ camera: "cam-1" }, Promise.reject(new Error("old backend")) as never);
+    expect(panel().textContent).not.toContain("not connected");
+  });
+
+  it("keeps the picker when the list fails, so a window can still be chosen", async () => {
+    await open({ camera: "cam-1" }, Promise.reject(new Error("old backend")) as never);
+    expect(select().value).toBe("cam-1");
+    expect(select().selectedOptions[0].textContent).toBe("Saved camera");
+    await choose("window:11:100");
+    expect(useApp.getState().settings.camera).toBe("window:11:100");
+  });
+
+  it("says what to do about a camera that is not connected", async () => {
+    await open({ camera: "cam-gone" });
+    const id = select().getAttribute("aria-describedby");
+    expect(id && document.getElementById(id)?.textContent).toMatch(/no webcam will be recorded/);
   });
 
   it("does not call a saved window gone before the windows are listed", async () => {

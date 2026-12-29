@@ -80,19 +80,27 @@ export default function RecorderView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase === "idle"]);
 
+  const listCameras = () => backend.listCameras().then(setCameras, () => setCameras("unsupported"));
+
   // Windows open and close while Frostcap is in the background (the webcam list and the source cards).
   useEffect(() => {
     if (phase !== "idle") return;
-    const onFocus = () => void refreshSources(true);
+    const onFocus = () => {
+      void refreshSources(true);
+      if (useApp.getState().settings.webcam) void listCameras();
+    };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase === "idle"]);
 
   useEffect(() => {
-    if (!settings.webcam || cameras !== null) return;
-    backend.listCameras().then(setCameras, () => setCameras("unsupported"));
-  }, [settings.webcam, cameras]);
+    if (settings.webcam) void listCameras();
+  }, [settings.webcam]);
+
+  useEffect(() => {
+    useRecording.setState({ shownCamera: Array.isArray(cameras) ? (cameras[0]?.id ?? null) : null });
+  }, [cameras]);
 
   const pickRegion = async () => {
     try {
@@ -476,12 +484,18 @@ function WebcamSource({
   const options = [...list.map((c) => ({ value: c.id, label: c.name })), ...windowOptions(sources ?? [], titles)];
   const value = saved ?? list[0]?.id ?? "";
   const isWindow = value.startsWith("window:");
-  const loaded = isWindow ? sources !== null : cameras !== null;
+  // A list that could not be read says nothing about what is connected.
+  const loaded = isWindow ? sources !== null : Array.isArray(cameras);
   const gone = loaded && value !== "" && !options.some((o) => o.value === value);
   if (gone) options.push({ value, label: t(isWindow ? "recorder.windowGone" : "recorder.cameraGone") });
+  // A failed list still shows the saved camera, so another source can be picked.
+  const unread = !isWindow && cameras === "unsupported" && value !== "";
+  if (unread) options.push({ value, label: t("recorder.cameraSaved") });
   // The list being waited for has not arrived: a select would show the wrong entry.
-  const ready = options.length > 0 && (loaded || value === "");
+  const ready = options.length > 0 && (loaded || unread || value === "");
   if (value === "") options.unshift({ value, label: t("recorder.webcamPick") });
+  // One line under the picker whenever it matters what gets recorded.
+  const hint = value === "" ? "recorder.webcamNoneHint" : !loaded ? null : isWindow ? (gone ? "recorder.windowGoneHint" : "recorder.windowHint") : gone ? "recorder.cameraGoneHint" : null;
   return (
     <div className="optrow optrow--sub">
       <div className="optrow__text">
@@ -492,8 +506,8 @@ function WebcamSource({
         ) : cameras.length === 0 ? (
           <span className="field__hint">{t("recorder.cameraNone")}</span>
         ) : null}
-        {ready && <Select<string> label={t("recorder.camera")} value={value} onChange={onPick} options={options} describedBy={isWindow && loaded ? hintId : undefined} />}
-        {isWindow && loaded && <span id={hintId} className="field__hint">{t(gone ? "recorder.windowGoneHint" : "recorder.windowHint")}</span>}
+        {ready && <Select<string> label={t("recorder.camera")} value={value} onChange={onPick} options={options} describedBy={hint ? hintId : undefined} />}
+        {hint && <span id={hintId} className="field__hint">{t(hint)}</span>}
       </div>
     </div>
   );

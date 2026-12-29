@@ -9,6 +9,8 @@ type Phase = "idle" | "countdown" | "recording" | "paused" | "stopping";
 
 interface RecState {
   phase: Phase;
+  /** The first camera the webcam picker last listed (set by the Record screen). */
+  shownCamera: string | null;
   countdown: number;
   elapsedMs: number;
   /** Key capture is active for the running recording (drives the on-screen indicator). */
@@ -91,6 +93,7 @@ function detach() {
 
 export const useRecording = create<RecState>((set, get) => ({
   phase: "idle",
+  shownCamera: null,
   countdown: 0,
   elapsedMs: 0,
   capturingKeys: false,
@@ -124,8 +127,8 @@ export const useRecording = create<RecState>((set, get) => ({
           mic: s.mic,
           systemAudio: s.systemAudio,
           keys: s.keyCapture,
-          // Nothing picked: the picker shows the first camera, so record that one.
-          camera: s.webcam ? (s.camera ?? "default") : null,
+          // Nothing picked: the exact camera the picker showed, never "whichever is first now".
+          camera: s.webcam ? (s.camera ?? get().shownCamera) : null,
           windowTitles: s.captureTitles,
         });
         set({ phase: "recording", elapsedMs: 0, capturingKeys: s.keyCapture !== "off" });
