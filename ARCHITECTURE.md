@@ -9,7 +9,7 @@
 ```mermaid
 flowchart LR
   n_crates_["crates/<br/>67 files"]
-  n_ui_["ui/<br/>137 files"]
+  n_ui_["ui/<br/>138 files"]
   n_src_tauri_["src-tauri/<br/>6 files"]
   n_scripts_["scripts/<br/>2 files"]
   n__claude_[".claude/<br/>2 files"]
@@ -25,7 +25,7 @@ Used by: nothing else shown.
 
 ### ui/ {#A-ui}
 
-137 files, 32510 lines (js).
+138 files, 32521 lines (js).
 Depends on: nothing else shown.
 Used by: nothing else shown.
 
