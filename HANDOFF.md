@@ -1,10 +1,11 @@
 # Handoff
-Covers-through: b8707ef50cb0827d8e51493b52af9592e6ae969c
+Covers-through: 6d4036e0891632181e86e90c7d5cd5051cf115c7
 
-## Done (local `main` only, not pushed or released)
+## Done (not released)
+- Close button fix (6d4036e): the main window now has `core:window:allow-destroy`. A release build with a separate app id closed in 12 of 12 timed tries.
 - Window as webcam (e7fe184). Tried from the app's Record button before the last picker fixes: `webcam.mp4` full length.
 - Webcam camera fix (b8707ef): with nothing picked, the shown camera's id is sent; cameras re-listed on focus and when the webcam is switched on; the picker says when no webcam will be recorded and stays if the list fails.
-- 555 UI tests and typecheck passed; 440 Rust tests passed (19 ignored). Code and UI reviews approved.
+- 556 UI tests and typecheck passed; 440 Rust tests passed (19 ignored). Code and UI reviews approved.
 
 ## Half-done
 - Nothing.
@@ -21,7 +22,9 @@ Covers-through: b8707ef50cb0827d8e51493b52af9592e6ae969c
 - One full Rust run had two flaky `frostcap-render` GPU test failures; later full run passed.
 - Shapes and crop screens not seen running. Installer licence file not inspected.
 - Translations not native-reviewed. No screen reader or keyboard-order check.
-- Build env: `D:\frostcap-tmp\env.sh` (`env.ps1` failed to link from that shell).
+- Closing sometimes takes about 5 seconds, and opening right after a force-close can fail (see PROJECT.md).
+- `env.ps1` failed to link from the Git Bash shell; a local env script was used instead.
+- The UI test in `recording.test.ts` that waits 3.1 s failed once while a Rust build was running; passed alone.
 
 ## Questions waiting for the user
 - None.

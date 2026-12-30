@@ -44,6 +44,9 @@ See DECISIONS.md.
 - Window as webcam: a slow close, or pressing Stop while the window is closing, can still leave black frames.
 - Window as webcam: a recovered recording places the window webcam at the start, so it can play early.
 - Camera list: a camera plugged in while Frostcap has focus is not listed until you switch away and back; the "no webcam" line shows while cameras are still being looked for.
+- Closing: the window usually goes at once, but sometimes takes about 5 seconds; one test copy was still running 15 seconds after being asked to close. Cause not found.
+- Opening Frostcap straight after it was force-closed (for example from Task Manager) can fail with a WebView2 "resource is in use" error. Opening it again works.
+- The 0.4.0 release has the same code that stopped the close button working (fixed here, not released).
 
 ## Data inventory
 No personal data is collected. Recordings and projects stay on the user's PC, and the app makes no network calls.
