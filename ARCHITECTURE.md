@@ -8,42 +8,42 @@
 
 ```mermaid
 flowchart LR
-  n_crates_["crates/<br/>64 files"]
-  n_ui_["ui/<br/>110 files"]
+  n_crates_["crates/<br/>67 files"]
+  n_ui_["ui/<br/>137 files"]
   n_src_tauri_["src-tauri/<br/>6 files"]
-  n_scripts_["scripts/<br/>1 file"]
-  n__claude_[".claude/<br/>1 file"]
+  n_scripts_["scripts/<br/>2 files"]
+  n__claude_[".claude/<br/>2 files"]
 ```
 
 ## Areas
 
 ### crates/ {#A-crates}
 
-64 files, 34344 lines (rs).
+67 files, 36952 lines (rs).
 Depends on: nothing else shown.
 Used by: nothing else shown.
 
 ### ui/ {#A-ui}
 
-110 files, 19142 lines (js).
+137 files, 32510 lines (js).
 Depends on: nothing else shown.
 Used by: nothing else shown.
 
 ### src-tauri/ {#A-src-tauri}
 
-6 files, 3059 lines (rs).
+6 files, 3158 lines (rs).
 Depends on: nothing else shown.
 Used by: nothing else shown.
 
 ### scripts/ {#A-scripts}
 
-1 file, 355 lines (js).
+2 files, 485 lines (py, js).
 Depends on: nothing else shown.
 Used by: nothing else shown.
 
 ### .claude/ {#A-.claude}
 
-1 file, 52 lines (js).
+2 files, 324 lines (js).
 Depends on: nothing else shown.
 Used by: nothing else shown.
 
@@ -51,16 +51,16 @@ Used by: nothing else shown.
 
 Files the most other files import. Change these with the most care.
 
-- ui/src/backend.ts (39 dependents)
-- ui/src/store/app.ts (29 dependents)
-- ui/src/types.ts (29 dependents)
+- ui/src/backend.ts (42 dependents)
+- ui/src/types.ts (34 dependents)
+- ui/src/store/app.ts (32 dependents)
+- ui/src/store/editor.ts (28 dependents)
 - ui/src/i18n/index.ts (27 dependents)
-- ui/src/store/editor.ts (27 dependents)
+- ui/src/i18n/catalogs.ts (23 dependents)
+- ui/src/contract.ts (18 dependents)
 - crates/frostcap-core/src/error.rs (17 dependents)
-- ui/src/contract.ts (17 dependents)
-- ui/src/test/render.tsx (14 dependents)
-- crates/frostcap-core/src/project.rs (12 dependents)
-- crates/frostcap-render/src/error.rs (12 dependents)
+- ui/src/test/render.tsx (17 dependents)
+- crates/frostcap-render/src/error.rs (13 dependents)
 
 ## Circular dependencies between areas
 
