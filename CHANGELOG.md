@@ -6,6 +6,8 @@ a patch version fixes bugs.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-29
+
 ### Added
 - Use an open app window (such as a desktop avatar) as the webcam picture. All webcam controls work on it. If the window is gone, the recording has no webcam; a real camera is never used in its place.
 
@@ -15,6 +17,11 @@ a patch version fixes bugs.
 - With no camera picked, only the camera the Recorder screen showed is ever turned on. Cameras are listed again when you return to Frostcap, and the Recorder says when no webcam will be recorded. (b8707ef)
 - Removing window titles from a project also removes a title stored as the webcam track name.
 - Exporting a recording whose webcam picture ends early no longer fails; the last picture stays.
+
+### Known issues
+- The camera fixes have not been tried with a real camera.
+- Closing sometimes takes about 5 seconds.
+- Opening Frostcap straight after force-closing it can fail once; open it again.
 
 ## [0.4.0] - 2026-12-23
 
